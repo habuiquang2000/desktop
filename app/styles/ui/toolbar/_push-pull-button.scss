@@ -71,4 +71,50 @@
       }
     }
   }
+
+  .push-pull-account-section {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--box-border-color);
+    background-color: var(--box-alt-background-color);
+
+    .push-pull-account-header {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 10px 4px 10px;
+      font-weight: 600;
+
+      .octicon {
+        height: 16px;
+        width: 16px;
+      }
+    }
+
+    .push-pull-account-description {
+      padding: 0 10px 8px 10px;
+      color: var(--text-secondary-color);
+      white-space: normal;
+    }
+
+    .push-pull-account-list {
+      display: flex;
+      flex-direction: column;
+
+      .push-pull-account-item {
+        .octicon {
+          flex-shrink: 0;
+        }
+
+        .text-container {
+          flex-grow: 1;
+        }
+
+        .check {
+          color: var(--text-color);
+        }
+      }
+    }
+  }
 }

@@ -9,7 +9,8 @@ import * as octicons from '../octicons/octicons.generated'
 import { PopupType } from '../../models/popup'
 import { RepositorySettingsTab } from '../repository-settings/repository-settings'
 import { showContextualMenu, IMenuItem } from '../../lib/menu-item'
-import { clipboard } from 'electron'
+import { clipboard, shell } from 'electron'
+import { parseRemote } from '../../lib/remote-parsing'
 
 interface IRemoteDropdownItemProps {
   readonly remote: IRemote
@@ -28,6 +29,45 @@ class RemoteDropdownItem extends React.PureComponent<IRemoteDropdownItemProps> {
     this.props.onSelect(this.props.remote)
   }
 
+  private onContextMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const { remote, isActive } = this.props
+    const parsed = parseRemote(remote.url)
+    const items: IMenuItem[] = [
+      {
+        label: __DARWIN__ ? 'Copy Remote URL' : 'Copy remote URL',
+        action: () => {
+          clipboard.writeText(remote.url)
+        },
+      },
+    ]
+
+    if (parsed !== null) {
+      const webUrl = `https://${parsed.hostname}/${parsed.owner}/${parsed.name}`
+      items.push({
+        label: __DARWIN__ ? 'View on GitHub' : 'View on GitHub',
+        action: () => {
+          shell.openExternal(webUrl)
+        },
+      })
+    }
+
+    if (!isActive) {
+      items.push({ type: 'separator' })
+      items.push({
+        label: __DARWIN__
+          ? `Switch to ${remote.name}`
+          : `Switch to ${remote.name}`,
+        action: () => {
+          this.props.onSelect(remote)
+        },
+      })
+    }
+
+    showContextualMenu(items)
+  }
+
   public render() {
     const { remote, isActive, isOrigin, isSwitching, isTarget } = this.props
     return (
@@ -36,6 +76,7 @@ class RemoteDropdownItem extends React.PureComponent<IRemoteDropdownItemProps> {
           isTarget ? 'is-switching' : ''
         }`}
         onClick={this.onClick}
+        onContextMenu={this.onContextMenu}
         disabled={isSwitching}
         type="button"
       >
@@ -204,6 +245,25 @@ export class RemoteDropdown extends React.Component<
     }
   }
 
+  private onViewOnGitHub = () => {
+    if (this.props.disabled || this.isSwitching) {
+      return
+    }
+
+    const { remote, repository } = this.props
+    const parsedRemote = remote ? parseRemote(remote.url) : null
+    const gitHubUrl =
+      repository.gitHubRepository?.htmlURL ??
+      (parsedRemote
+        ? `https://${parsedRemote.hostname}/${parsedRemote.owner}/${parsedRemote.name}`
+        : null)
+
+    if (gitHubUrl !== null) {
+      this.props.dispatcher.closeFoldout(FoldoutType.Remote)
+      this.props.dispatcher.openInBrowser(gitHubUrl)
+    }
+  }
+
   private onOpenSyncForkOnGitHub = () => {
     const ghRepo = this.props.repository.gitHubRepository
     if (ghRepo !== null && ghRepo.htmlURL !== null) {
@@ -253,11 +313,18 @@ export class RemoteDropdown extends React.Component<
         },
       })
 
-      if (repository.gitHubRepository !== null) {
+      const parsedRemote = parseRemote(remote.url)
+      const gitHubUrl =
+        repository.gitHubRepository?.htmlURL ??
+        (parsedRemote
+          ? `https://${parsedRemote.hostname}/${parsedRemote.owner}/${parsedRemote.name}`
+          : null)
+
+      if (gitHubUrl !== null) {
         items.push({
           label: __DARWIN__ ? 'View on GitHub' : 'View on GitHub',
           action: () => {
-            this.props.dispatcher.openInBrowser(remote.url)
+            this.props.dispatcher.openInBrowser(gitHubUrl)
           },
         })
       }
@@ -299,6 +366,13 @@ export class RemoteDropdown extends React.Component<
       remotes.some(r => r.name === 'upstream') ||
       repository.gitHubRepository?.fork === true
 
+    const parsedRemote = remote ? parseRemote(remote.url) : null
+    const gitHubUrl =
+      repository.gitHubRepository?.htmlURL ??
+      (parsedRemote
+        ? `https://${parsedRemote.hostname}/${parsedRemote.owner}/${parsedRemote.name}`
+        : null)
+
     return (
       <div className="remote-dropdown-foldout">
         <div className="remote-dropdown-header">
@@ -328,6 +402,17 @@ export class RemoteDropdown extends React.Component<
         </div>
 
         <div className="remote-dropdown-footer">
+          {gitHubUrl !== null && (
+            <button
+              className="remote-dropdown-action-item remote-dropdown-view-on-github"
+              onClick={this.onViewOnGitHub}
+              disabled={isSwitching || isSyncingFork}
+              type="button"
+            >
+              <Octicon symbol={octicons.markGithub} />
+              <span>{__DARWIN__ ? 'View on GitHub' : 'View on GitHub'}</span>
+            </button>
+          )}
           {hasUpstream && (
             <button
               className="remote-dropdown-action-item remote-dropdown-sync-fork"

@@ -1,6 +1,7 @@
 import * as React from 'react'
 
 import { Progress } from '../../models/progress'
+import { Account } from '../../models/account'
 import { Repository } from '../../models/repository'
 import { IAheadBehind } from '../../models/branch'
 import { TipState } from '../../models/tip'
@@ -58,6 +59,9 @@ interface IPushPullButtonProps {
 
   /** The current repository */
   readonly repository: Repository
+
+  /** The signed-in accounts available to set as the default push account. */
+  readonly accounts: ReadonlyArray<Account>
 
   /**
    * Indicate whether the current branch is valid, unborn or detached HEAD
@@ -119,6 +123,9 @@ interface IPushPullButtonState {
 
 export enum DropdownItemType {
   Fetch = 'fetch',
+  FetchAndPull = 'fetch-and-pull',
+  MergeFromRemote = 'merge-from-remote',
+  ResetToRemote = 'reset-to-remote',
   ForcePush = 'force-push',
 }
 
@@ -365,6 +372,46 @@ export class PushPullButton extends React.Component<
     )
   }
 
+  private fetchAndPull = async () => {
+    this.closeDropdown()
+    await this.props.dispatcher.fetchAndPull(this.props.repository)
+  }
+
+  private mergeFromRemote = () => {
+    this.closeDropdown()
+    const { repository, remoteName } = this.props
+    if (!remoteName) {
+      return
+    }
+    this.props.dispatcher.startMergeFromRemote(repository, remoteName)
+  }
+
+  private resetToRemote = () => {
+    this.closeDropdown()
+    const { repository, remoteName } = this.props
+    if (!remoteName) {
+      return
+    }
+    this.props.dispatcher.confirmResetToRemote(repository, remoteName)
+  }
+
+  /**
+   * Set the repository's default account used for pushing (and GitHub API
+   * requests / HTTPS authentication). `login` is null to clear the assignment.
+   */
+  private setDefaultPushAccount = async (login: string | null) => {
+    const { repository, dispatcher } = this.props
+    this.closeDropdown()
+    if (repository.gitHubRepository === null) {
+      return
+    }
+    try {
+      await dispatcher.updateRepositoryAccount(repository, login)
+    } catch (e) {
+      dispatcher.postError(e instanceof Error ? e : new Error(String(e)))
+    }
+  }
+
   /**
    * Handler called when the width of the push/pull button has changed
    * through an explicit resize event to the given width.
@@ -392,10 +439,16 @@ export class PushPullButton extends React.Component<
           itemTypes={itemTypes}
           remoteName={this.props.remoteName}
           fetch={this.fetch}
+          fetchAndPull={this.fetchAndPull}
+          mergeFromRemote={this.mergeFromRemote}
+          resetToRemote={this.resetToRemote}
           forcePushWithLease={this.forcePushWithLease}
           askForConfirmationOnForcePush={
             this.props.askForConfirmationOnForcePush
           }
+          repository={this.props.repository}
+          accounts={this.props.accounts}
+          onSetDefaultAccount={this.setDefaultPushAccount}
         />
       )
     }
@@ -581,6 +634,9 @@ export class PushPullButton extends React.Component<
         className={className}
         dropdownContentRenderer={this.getDropdownContentRenderer([
           DropdownItemType.Fetch,
+          DropdownItemType.FetchAndPull,
+          DropdownItemType.MergeFromRemote,
+          DropdownItemType.ResetToRemote,
         ])}
       />
     )
@@ -593,12 +649,17 @@ export class PushPullButton extends React.Component<
   ) {
     const title = `Fetch ${remoteName}`
     return (
-      <ToolbarButton
-        {...this.defaultButtonProps()}
+      <ToolbarDropdown
+        {...this.defaultDropdownProps()}
         title={title}
         description={renderLastFetched(lastFetched)}
         icon={syncClockwise}
         onClick={onClick}
+        dropdownContentRenderer={this.getDropdownContentRenderer([
+          DropdownItemType.FetchAndPull,
+          DropdownItemType.MergeFromRemote,
+          DropdownItemType.ResetToRemote,
+        ])}
       />
     )
   }
@@ -616,7 +677,12 @@ export class PushPullButton extends React.Component<
       ? `Pull ${remoteName} with rebase`
       : `Pull ${remoteName}`
 
-    const dropdownItemTypes = [DropdownItemType.Fetch]
+    const dropdownItemTypes = [
+      DropdownItemType.Fetch,
+      DropdownItemType.FetchAndPull,
+      DropdownItemType.MergeFromRemote,
+      DropdownItemType.ResetToRemote,
+    ]
 
     if (forcePushBranchState !== ForcePushBranchState.NotAvailable) {
       dropdownItemTypes.push(DropdownItemType.ForcePush)
@@ -656,6 +722,9 @@ export class PushPullButton extends React.Component<
         onClick={onClick}
         dropdownContentRenderer={this.getDropdownContentRenderer([
           DropdownItemType.Fetch,
+          DropdownItemType.FetchAndPull,
+          DropdownItemType.MergeFromRemote,
+          DropdownItemType.ResetToRemote,
         ])}
       >
         {renderAheadBehind(aheadBehind, numTagsToPush)}
@@ -679,6 +748,9 @@ export class PushPullButton extends React.Component<
         onClick={onClick}
         dropdownContentRenderer={this.getDropdownContentRenderer([
           DropdownItemType.Fetch,
+          DropdownItemType.FetchAndPull,
+          DropdownItemType.MergeFromRemote,
+          DropdownItemType.ResetToRemote,
         ])}
       >
         {renderAheadBehind(aheadBehind, numTagsToPush)}

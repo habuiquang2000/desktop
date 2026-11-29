@@ -33,6 +33,7 @@ import {
   getNonForkGitHubRepository,
   isRepositoryWithGitHubRepository,
 } from '../models/repository'
+import { parseRemote } from '../lib/remote-parsing'
 import { Branch } from '../models/branch'
 import { PreferencesTab } from '../models/preferences'
 import { findItemByAccessKey, itemIsSelectable } from '../models/app-menu'
@@ -125,6 +126,7 @@ import { StashAndSwitchBranch } from './stash-changes/stash-and-switch-branch-di
 import { OverwriteStash } from './stash-changes/overwrite-stashed-changes-dialog'
 import { ConfirmDiscardStashDialog } from './stashing/confirm-discard-stash'
 import { ConfirmCheckoutCommitDialog } from './checkout/confirm-checkout-commit'
+import { ConfirmResetToRemoteDialog } from './reset/confirm-reset-to-remote'
 import { CreateTutorialRepositoryDialog } from './no-repositories/create-tutorial-repository-dialog'
 import { ConfirmExitTutorial } from './tutorial'
 import { TutorialStep, isValidTutorialStep } from '../models/tutorial-step'
@@ -1366,15 +1368,28 @@ export class App extends React.Component<IAppProps, IAppState> {
   private getCurrentRepositoryGitHubURL() {
     const repository = this.getRepository()
 
-    if (
-      !repository ||
-      repository instanceof CloningRepository ||
-      !repository.gitHubRepository
-    ) {
+    if (!repository || repository instanceof CloningRepository) {
       return null
     }
 
-    return repository.gitHubRepository.htmlURL
+    if (repository.gitHubRepository?.htmlURL) {
+      return repository.gitHubRepository.htmlURL
+    }
+
+    const selectedState = this.state.selectedState
+    if (
+      selectedState &&
+      selectedState.type === SelectionType.Repository &&
+      selectedState.repository.id === repository.id
+    ) {
+      const remote = selectedState.state.remote
+      const parsed = remote ? parseRemote(remote.url) : null
+      if (parsed) {
+        return `https://${parsed.hostname}/${parsed.owner}/${parsed.name}`
+      }
+    }
+
+    return null
   }
 
   private openCurrentRepositoryInShell = () => {
@@ -2354,6 +2369,20 @@ export class App extends React.Component<IAppProps, IAppState> {
             }
             repository={repository}
             commit={commit}
+            onDismissed={onPopupDismissedFn}
+          />
+        )
+      }
+      case PopupType.ConfirmResetToRemote: {
+        const { repository, remoteName, branchName } = popup
+
+        return (
+          <ConfirmResetToRemoteDialog
+            key="confirm-reset-to-remote-dialog"
+            dispatcher={this.props.dispatcher}
+            repository={repository}
+            remoteName={remoteName}
+            branchName={branchName}
             onDismissed={onPopupDismissedFn}
           />
         )
@@ -3651,7 +3680,21 @@ export class App extends React.Component<IAppProps, IAppState> {
       return
     }
 
-    const url = getGitHubHtmlUrl(repository)
+    let url = getGitHubHtmlUrl(repository)
+    if (!url) {
+      const selectedState = this.state.selectedState
+      if (
+        selectedState &&
+        selectedState.type === SelectionType.Repository &&
+        selectedState.repository.id === repository.id
+      ) {
+        const remote = selectedState.state.remote
+        const parsed = remote ? parseRemote(remote.url) : null
+        if (parsed) {
+          url = `https://${parsed.hostname}/${parsed.owner}/${parsed.name}`
+        }
+      }
+    }
 
     if (url) {
       this.props.dispatcher.openInBrowser(url)
@@ -3926,6 +3969,7 @@ export class App extends React.Component<IAppProps, IAppState> {
       <PushPullButton
         dispatcher={this.props.dispatcher}
         repository={selection.repository}
+        accounts={this.state.accounts}
         aheadBehind={state.aheadBehind}
         numTagsToPush={state.tagsToPush !== null ? state.tagsToPush.length : 0}
         remoteName={remoteName}

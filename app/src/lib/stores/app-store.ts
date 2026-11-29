@@ -5509,7 +5509,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
       )
       if (
         repository.gitHubRepository !== null &&
-        repository.gitHubRepository.endpoint !== endpoint
+        (repository.gitHubRepository.endpoint !== endpoint ||
+          repository.gitHubRepository.owner.login !== parsed.owner ||
+          repository.gitHubRepository.name !== parsed.name)
       ) {
         repository = await this.clearGitHubRepository(repository)
       }
@@ -5554,7 +5556,11 @@ export class AppStore extends TypedBaseStore<IAppState> {
       // If the request fails, we want to preserve the existing GitHub
       // repository info. But if we didn't have a GitHub repository already or
       // the endpoint changed, the skeleton repository is better than nothing.
-      if (endpoint !== repository.gitHubRepository?.endpoint) {
+      if (
+        endpoint !== repository.gitHubRepository?.endpoint ||
+        repository.gitHubRepository?.owner.login !== owner ||
+        repository.gitHubRepository?.name !== name
+      ) {
         const ghRepo = await repoStore.upsertGitHubRepositoryFromMatch(match)
         return this.setRefreshedGitHubRepository(repository, ghRepo)
       }
@@ -5630,6 +5636,17 @@ export class AppStore extends TypedBaseStore<IAppState> {
     const previous = this.repositoryAssociations.get(key)
     this.repositoryAssociations.set(key, association)
     this.assistedCommits.context.abortUnauthorized()
+
+    if (
+      this.selectedRepository instanceof Repository &&
+      this.selectedRepository.id === repository.id
+    ) {
+      this.selectedRepository = repository
+    }
+
+    this.repositories = this.repositories.map(r =>
+      r.id === repository.id ? repository : r
+    )
 
     if (previous === undefined || previous === association) {
       return
@@ -6985,6 +7002,42 @@ export class AppStore extends TypedBaseStore<IAppState> {
     // this.statsStore.recordCommitUndone(isWorkingDirectoryClean)
 
     return this._refreshRepository(repository)
+  }
+
+  public async _resetToRemote(
+    repository: Repository,
+    remoteName: string,
+    branchName: string
+  ): Promise<void> {
+    return this.withAssistedCommitMutationResources(repository, async () => {
+      this.assistedCommits.state.assertAvailable(repository)
+      return withRepositoryGitOperation(
+        repository.path,
+        'mutation',
+        async () => {
+          const gitStore = this.gitStoreCache.get(repository)
+          const remote = gitStore.currentRemote
+
+          if (remote) {
+            try {
+              await gitStore.fetchRemotes([remote], false)
+            } catch (e) {
+              log.warn(
+                'Fetch before reset failed, proceeding with local tracking ref',
+                e
+              )
+            }
+          }
+
+          const remoteRef = `${remoteName}/${branchName}`
+          await gitStore.performFailableOperation(() =>
+            reset(repository, GitResetMode.Hard, remoteRef)
+          )
+
+          return this._refreshRepository(repository)
+        }
+      )
+    })
   }
 
   /**
@@ -9022,8 +9075,25 @@ export class AppStore extends TypedBaseStore<IAppState> {
   ): Promise<void> {
     const gitStore = this.gitStoreCache.get(repository)
     await gitStore.setRemoteURL(name, url)
-    if (gitStore.defaultRemote?.name === name) {
-      await this.repositoryWithRefreshedGitHubRepository(repository)
+
+    let updatedRepo = repository
+    if (gitStore.defaultRemote?.name === name || name === 'origin') {
+      updatedRepo =
+        await this.repositoryWithRefreshedGitHubRepository(repository)
+    }
+
+    await this._refreshRepository(updatedRepo)
+
+    const targetRemote =
+      gitStore.remotes.find(r => r.name === name) ?? gitStore.defaultRemote
+    if (targetRemote !== null) {
+      this._fetchRemote(
+        updatedRepo,
+        targetRemote,
+        FetchType.UserInitiatedTask
+      ).catch(e => {
+        log.warn(`Failed to fetch remote ${name} after URL change:`, e)
+      })
     }
   }
 
@@ -9041,8 +9111,20 @@ export class AppStore extends TypedBaseStore<IAppState> {
         async () => {
           const gitStore = this.gitStoreCache.get(repository)
           const remote = await gitStore.addRemote(name, url)
-          if (gitStore.defaultRemote?.name === name) {
-            await this.repositoryWithRefreshedGitHubRepository(repository)
+          let updatedRepo = repository
+          if (gitStore.defaultRemote?.name === name || name === 'origin') {
+            updatedRepo =
+              await this.repositoryWithRefreshedGitHubRepository(repository)
+          }
+          await this._refreshRepository(updatedRepo)
+          if (remote !== null) {
+            this._fetchRemote(
+              updatedRepo,
+              remote,
+              FetchType.UserInitiatedTask
+            ).catch(e => {
+              log.warn(`Failed to fetch after adding remote ${name}:`, e)
+            })
           }
           return remote ?? { name, url }
         }
@@ -9063,7 +9145,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
         async () => {
           const gitStore = this.gitStoreCache.get(repository)
           await gitStore.removeRemote(name)
-          await this.repositoryWithRefreshedGitHubRepository(repository)
+          const updatedRepo =
+            await this.repositoryWithRefreshedGitHubRepository(repository)
+          await this._refreshRepository(updatedRepo)
         }
       )
     })
@@ -9089,7 +9173,22 @@ export class AppStore extends TypedBaseStore<IAppState> {
           try {
             const gitStore = this.gitStoreCache.get(repository)
             await gitStore.switchRemote(currentPrimaryName, targetRemoteName)
-            await this.repositoryWithRefreshedGitHubRepository(repository)
+            const updatedRepo =
+              await this.repositoryWithRefreshedGitHubRepository(repository)
+            await this._refreshRepository(updatedRepo)
+
+            const primaryRemote =
+              gitStore.remotes.find(r => r.name === 'origin') ??
+              gitStore.defaultRemote
+            if (primaryRemote !== null) {
+              this._fetchRemote(
+                updatedRepo,
+                primaryRemote,
+                FetchType.UserInitiatedTask
+              ).catch(e => {
+                log.warn('Failed to fetch after switching remote:', e)
+              })
+            }
           } finally {
             this.repositoryStateCache.update(repository, () => ({
               isSwitchingRemote: false,

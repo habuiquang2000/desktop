@@ -6,6 +6,8 @@ import {
   isRepositoryWithGitHubRepository,
 } from '../models/repository'
 import { CloningRepository } from '../models/cloning-repository'
+import { IRemote } from '../models/remote'
+import { parseRemote } from './remote-parsing'
 import { TipState } from '../models/tip'
 import { updateMenuState as ipcUpdateMenuState } from '../ui/main-process-proxy'
 import { AppMenu, MenuItem } from '../models/app-menu'
@@ -79,17 +81,28 @@ class MenuStateBuilder {
 }
 
 function isRepositoryHostedOnGitHub(
-  repository: Repository | CloningRepository
+  repository: Repository | CloningRepository,
+  remote?: IRemote | null
 ) {
   if (
     !repository ||
-    repository instanceof CloningRepository ||
-    !repository.gitHubRepository
+    repository instanceof CloningRepository
   ) {
     return false
   }
 
-  return repository.gitHubRepository.htmlURL !== null
+  if (repository.gitHubRepository && repository.gitHubRepository.htmlURL !== null) {
+    return true
+  }
+
+  if (remote) {
+    const parsed = parseRemote(remote.url)
+    if (parsed !== null) {
+      return true
+    }
+  }
+
+  return false
 }
 
 function menuItemStateEqual(state: IMenuItemState, menuItem: MenuItem) {
@@ -159,8 +172,12 @@ function getAllMenusDisabledBuilder(): MenuStateBuilder {
 
 function getRepositoryMenuBuilder(state: IAppState): MenuStateBuilder {
   const selectedState = state.selectedState
+  const remote =
+    selectedState && selectedState.type === SelectionType.Repository
+      ? selectedState.state.remote
+      : null
   const isHostedOnGitHub = selectedState
-    ? isRepositoryHostedOnGitHub(selectedState.repository)
+    ? isRepositoryHostedOnGitHub(selectedState.repository, remote)
     : false
 
   let repositorySelected = false

@@ -14,6 +14,7 @@ import { PreferencesTab } from '../../models/preferences'
 import { RepositorySettingsTab } from '../repository-settings/repository-settings'
 import { IRemote } from '../../models/remote'
 import { getRemotes } from '../../lib/git/remote'
+import { parseRemote } from '../../lib/remote-parsing'
 import classNames from 'classnames'
 
 interface IAccountSwitcherDropdownProps {
@@ -281,6 +282,29 @@ export class AccountSwitcherDropdown extends React.Component<
     }
   }
 
+  private onViewOnGitHub = () => {
+    const { currentRepository } = this.props
+    if (currentRepository === null) {
+      return
+    }
+
+    const primaryRemote =
+      this.state.remotes.find(r => r.name === 'origin') ??
+      (this.state.remotes.length > 0 ? this.state.remotes[0] : null)
+
+    const parsed = primaryRemote ? parseRemote(primaryRemote.url) : null
+    const url =
+      currentRepository.gitHubRepository?.htmlURL ??
+      (parsed
+        ? `https://${parsed.hostname}/${parsed.owner}/${parsed.name}`
+        : null)
+
+    if (url) {
+      this.props.dispatcher.closeFoldout(FoldoutType.AccountSwitcher)
+      this.props.dispatcher.openInBrowser(url)
+    }
+  }
+
   private onManageRemotes = () => {
     const { currentRepository } = this.props
     this.props.dispatcher.closeFoldout(FoldoutType.AccountSwitcher)
@@ -435,6 +459,13 @@ export class AccountSwitcherDropdown extends React.Component<
       remotes.find(r => r.name === 'origin') ??
       (remotes.length > 0 ? remotes[0] : null)
 
+    const parsedPrimary = primaryRemote ? parseRemote(primaryRemote.url) : null
+    const gitHubUrl =
+      currentRepository?.gitHubRepository?.htmlURL ??
+      (parsedPrimary
+        ? `https://${parsedPrimary.hostname}/${parsedPrimary.owner}/${parsedPrimary.name}`
+        : null)
+
     return (
       <div className="remote-switcher-section">
         <div className="remote-section-header">
@@ -482,6 +513,16 @@ export class AccountSwitcherDropdown extends React.Component<
 
         {currentRepository !== null && remotes.length > 0 && (
           <div className="remote-footer-actions">
+            {gitHubUrl !== null && (
+              <button
+                className="remote-action-link"
+                onClick={this.onViewOnGitHub}
+                type="button"
+              >
+                <Octicon symbol={octicons.markGithub} />
+                <span>View on GitHub</span>
+              </button>
+            )}
             <button
               className="remote-action-link"
               onClick={this.onManageRemotes}

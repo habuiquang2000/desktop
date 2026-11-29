@@ -67,7 +67,7 @@ import { getTipSha } from '../../lib/tip'
 import { Account, IAccountIdentity } from '../../models/account'
 import { AppMenu, ExecutableMenuItem } from '../../models/app-menu'
 import { Author, UnknownAuthor } from '../../models/author'
-import { Branch, IAheadBehind } from '../../models/branch'
+import { Branch, BranchType, IAheadBehind } from '../../models/branch'
 import { BranchesTab } from '../../models/branches-tab'
 import { CloneRepositoryTab } from '../../models/clone-repository-tab'
 import { CloningRepository } from '../../models/cloning-repository'
@@ -850,6 +850,63 @@ export class Dispatcher {
   /** Fetch all refs for the repository */
   public fetch(repository: Repository, fetchType: FetchType): Promise<void> {
     return this.appStore._fetch(repository, fetchType)
+  }
+
+  /** Fetches from the remote and then pulls into the current branch */
+  public async fetchAndPull(repository: Repository): Promise<void> {
+    await this.fetch(repository, FetchType.UserInitiatedTask)
+    await this.pull(repository)
+  }
+
+  /** Starts a merge operation with the remote branch corresponding to the current branch */
+  public startMergeFromRemote(
+    repository: Repository,
+    remoteName: string
+  ): void {
+    const { branchesState } = this.repositoryStateManager.get(repository)
+    const { tip, allBranches } = branchesState
+    if (tip.kind !== TipState.Valid) {
+      return
+    }
+
+    const currentBranch = tip.branch
+    const targetBranch =
+      allBranches.find(
+        b =>
+          b.type === BranchType.Remote &&
+          b.remoteName === remoteName &&
+          b.nameWithoutRemote === currentBranch.name
+      ) ?? null
+
+    this.startMergeBranchOperation(repository, false, targetBranch)
+  }
+
+  /** Displays a confirmation dialog before resetting current branch to remote */
+  public confirmResetToRemote(
+    repository: Repository,
+    remoteName: string
+  ): void {
+    const { branchesState } = this.repositoryStateManager.get(repository)
+    const { tip } = branchesState
+    if (tip.kind !== TipState.Valid) {
+      return
+    }
+
+    this.showPopup({
+      type: PopupType.ConfirmResetToRemote,
+      repository,
+      remoteName,
+      branchName: tip.branch.name,
+    })
+  }
+
+  /** Resets the current branch to match the remote branch (hard reset) */
+  public resetToRemote(
+    repository: Repository,
+    remoteName: string,
+    branchName: string
+  ): Promise<void> {
+    return this.appStore._resetToRemote(repository, remoteName, branchName)
   }
 
   /** Publish the repository to GitHub with the given properties. */

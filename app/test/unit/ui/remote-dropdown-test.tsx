@@ -238,4 +238,50 @@ describe('RemoteDropdown toolbar component', () => {
     const syncButton = screen.queryByText(/Sync fork from upstream/i)
     assert.equal(syncButton, null)
   })
+
+  it('opens the parsed repository web URL from the remote footer', () => {
+    const openedURLs: string[] = []
+    let closedFoldout = false
+    const dispatcher = {
+      openInBrowser: (url: string) => openedURLs.push(url),
+      closeFoldout: () => {
+        closedFoldout = true
+      },
+    } as unknown as Dispatcher
+
+    render(
+      <RemoteDropdown
+        dispatcher={dispatcher}
+        repository={repository}
+        remote={origin}
+        remotes={[origin]}
+        isOpen={true}
+        onDropDownStateChanged={() => {}}
+        enableFocusTrap={false}
+      />
+    )
+
+    fireEvent.click(screen.getByText('View on GitHub'))
+    assert.deepEqual(openedURLs, ['https://github.com/desktop/desktop'])
+    assert.equal(closedFoldout, true)
+  })
+
+  it('does not offer a GitHub link for an unparseable remote URL', () => {
+    const localRemote: IRemote = { name: 'origin', url: '/local/repository' }
+    const dispatcher = {} as Dispatcher
+
+    render(
+      <RemoteDropdown
+        dispatcher={dispatcher}
+        repository={repository}
+        remote={localRemote}
+        remotes={[localRemote]}
+        isOpen={true}
+        onDropDownStateChanged={() => {}}
+        enableFocusTrap={false}
+      />
+    )
+
+    assert.equal(screen.queryByText('View on GitHub'), null)
+  })
 })
