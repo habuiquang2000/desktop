@@ -155,6 +155,19 @@ describe('IssuesAutocompletionProvider', () => {
     assert.equal(tooltipContent(), null)
   })
 
+  it('hides a focus tooltip when the target opens a context menu', () => {
+    const { view, title, provider } = renderIssueItem()
+
+    stubOverflow(title, 400, 100)
+    view.rerender(provider.renderItem(issue, true))
+    advanceTimersBy(TooltipDelay)
+    assert.notEqual(tooltipContent(), null)
+
+    fireEvent.contextMenu(title)
+
+    assert.equal(tooltipContent(), null)
+  })
+
   it('does not show a tooltip on keyboard selection when the title fits', () => {
     const { view, title, provider } = renderIssueItem()
 

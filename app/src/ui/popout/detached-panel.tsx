@@ -35,13 +35,11 @@ export interface IDetachedPanelProps {
 }
 
 interface IDetachedPanelState {
-  readonly x: number
-  readonly y: number
-  readonly width: number
-  readonly height: number
-  readonly isDragging: boolean
-  readonly isResizing: boolean
-  readonly isNearDockZone: boolean
+  readonly floatingDocument: Document | null
+  readonly isDraggingFloating: boolean
+  readonly isDockTarget: boolean
+  readonly isDocking: boolean
+  readonly didJustDock: boolean
 }
 
 function getInitialDimensions(id: string): { width: number; height: number } {
@@ -66,128 +64,201 @@ function getInitialDimensions(id: string): { width: number; height: number } {
   }
 }
 
-function getInitialPosition(
-  initialPosition: { x: number; y: number } | undefined,
-  width: number,
-  height: number
-): { x: number; y: number } {
-  const winW = typeof window !== 'undefined' ? window.innerWidth : 1200
-  const winH = typeof window !== 'undefined' ? window.innerHeight : 800
+function copyStylesToWindow(target: Window): void {
+  const targetDocument = target.document
+  const sourceDocument = document
 
-  if (initialPosition) {
-    let targetX = initialPosition.x
-    let targetY = initialPosition.y
-
-    const screenLeft =
-      typeof window !== 'undefined' ? (window.screenLeft ?? window.screenX ?? 0) : 0
-    const screenTop =
-      typeof window !== 'undefined' ? (window.screenTop ?? window.screenY ?? 0) : 0
-
-    if (targetX >= screenLeft && targetX <= screenLeft + winW) {
-      targetX -= screenLeft
-    }
-    if (targetY >= screenTop && targetY <= screenTop + winH) {
-      targetY -= screenTop
-    }
-
-    let x = Math.round(targetX - width / 2)
-    let y = Math.round(targetY - 24)
-
-    x = Math.max(16, Math.min(x, winW - width - 16))
-    y = Math.max(40, Math.min(y, winH - height - 16))
-    return { x, y }
+  targetDocument.title = 'GitHub Desktop'
+  for (const attribute of Array.from(
+    sourceDocument.documentElement.attributes
+  )) {
+    targetDocument.documentElement.setAttribute(attribute.name, attribute.value)
   }
+  for (const attribute of Array.from(sourceDocument.body.attributes)) {
+    targetDocument.body.setAttribute(attribute.name, attribute.value)
+  }
+  targetDocument.body.classList.add('detached-panel-window')
+  targetDocument.body.style.margin = '0'
+  targetDocument.body.style.width = '100%'
+  targetDocument.body.style.height = '100%'
+  targetDocument.body.style.overflow = 'hidden'
 
-  const x = Math.max(16, Math.round((winW - width) / 2))
-  const y = Math.max(40, Math.round((winH - height) / 2))
-  return { x, y }
+  const stylesheetNodes = sourceDocument.querySelectorAll(
+    'link[rel="stylesheet"], style'
+  )
+  for (const stylesheetNode of Array.from(stylesheetNodes)) {
+    const clonedNode = stylesheetNode.cloneNode(true)
+    if (clonedNode instanceof HTMLLinkElement) {
+      const href = stylesheetNode.getAttribute('href')
+      if (href) {
+        clonedNode.href = new URL(href, sourceDocument.baseURI).href
+      }
+    }
+    targetDocument.head.appendChild(clonedNode)
+  }
 }
 
 /**
- * Manages rendering content either inline or within an in-app floating panel
- * (no new OS windows are opened). Provides smooth Chrome-tab-style tear-off
- * and snap-back docking.
+ * Renders a panel in a taskbar-free native popup owned by the main window.
  */
 export class DetachedPanel extends React.Component<
   IDetachedPanelProps,
   IDetachedPanelState
 > {
-  private dragStartX = 0
-  private dragStartY = 0
-  private panelStartX = 0
-  private panelStartY = 0
-  private isPanelDragging = false
-
-  private resizeStartX = 0
-  private resizeStartY = 0
-  private resizeStartWidth = 0
-  private resizeStartHeight = 0
-  private isPanelResizing = false
-
-  private placeholderRef = React.createRef<HTMLDivElement>()
-  private floatingRef = React.createRef<HTMLDivElement>()
+  private floatingWindow: Window | null = null
+  private floatingDragStartX = 0
+  private floatingDragStartY = 0
+  private floatingWindowStartX = 0
+  private floatingWindowStartY = 0
+  private dockTimeout: number | null = null
+  private dockedAnimationTimeout: number | null = null
 
   public constructor(props: IDetachedPanelProps) {
     super(props)
-    const dims = getInitialDimensions(props.id)
-    const pos = getInitialPosition(props.initialPosition, dims.width, dims.height)
-
     this.state = {
-      x: pos.x,
-      y: pos.y,
-      width: dims.width,
-      height: dims.height,
-      isDragging: false,
-      isResizing: false,
-      isNearDockZone: false,
+      floatingDocument: null,
+      isDraggingFloating: false,
+      isDockTarget: false,
+      isDocking: false,
+      didJustDock: false,
     }
   }
 
   public componentDidMount() {
-    if (typeof window !== 'undefined') {
-      window.addEventListener('keydown', this.onKeyDown)
+    if (this.props.isDetached) {
+      this.openFloatingWindow()
     }
   }
 
   public componentDidUpdate(prevProps: IDetachedPanelProps) {
     if (!prevProps.isDetached && this.props.isDetached) {
-      const dims = getInitialDimensions(this.props.id)
-      const pos = getInitialPosition(
-        this.props.initialPosition,
-        dims.width,
-        dims.height
-      )
-      this.setState({
-        x: pos.x,
-        y: pos.y,
-        width: dims.width,
-        height: dims.height,
-        isNearDockZone: false,
-      })
+      this.openFloatingWindow()
+    } else if (prevProps.isDetached && !this.props.isDetached) {
+      this.closeFloatingWindow()
+      this.setState({ didJustDock: true })
+      this.dockedAnimationTimeout = window.setTimeout(() => {
+        this.dockedAnimationTimeout = null
+        this.setState({ didJustDock: false })
+      }, 240)
     }
   }
 
   public componentWillUnmount() {
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('keydown', this.onKeyDown)
-      window.removeEventListener('mousemove', this.onPanelDragMouseMove)
-      window.removeEventListener('mouseup', this.onPanelDragMouseUp)
-      window.removeEventListener('mousemove', this.onResizerMouseMove)
-      window.removeEventListener('mouseup', this.onResizerMouseUp)
+    this.closeFloatingWindow(false)
+    this.clearDockTimeout()
+    if (this.dockedAnimationTimeout !== null) {
+      window.clearTimeout(this.dockedAnimationTimeout)
+      this.dockedAnimationTimeout = null
     }
   }
 
-  private onKeyDown = (event: KeyboardEvent) => {
-    if (!this.props.isDetached) {
+  private openFloatingWindow() {
+    if (this.floatingWindow && !this.floatingWindow.closed) {
+      this.floatingWindow.focus()
       return
     }
 
-    if (event.key === 'Escape') {
-      this.props.onReattach()
+    const { width, height } = getInitialDimensions(this.props.id)
+    const screenX = window.screenLeft ?? window.screenX ?? 0
+    const screenY = window.screenTop ?? window.screenY ?? 0
+    const initialPosition = this.props.initialPosition
+    const left = initialPosition
+      ? Math.round(initialPosition.x - width / 2)
+      : Math.round(screenX + (window.innerWidth - width) / 2)
+    const top = initialPosition
+      ? Math.round(initialPosition.y - 24)
+      : Math.round(screenY + (window.innerHeight - height) / 2)
+    const popup = window.open(
+      'about:blank',
+      `github-desktop-panel-${this.props.id}`,
+      `popup=yes,width=${width},height=${height},left=${left},top=${top}`
+    )
+
+    if (!popup) {
+      return
+    }
+
+    this.floatingWindow = popup
+    copyStylesToWindow(popup)
+    popup.addEventListener('beforeunload', this.onFloatingWindowClose)
+    popup.addEventListener('keydown', this.onFloatingWindowKeyDown)
+    popup.focus()
+    this.setState({ floatingDocument: popup.document })
+  }
+
+  private closeFloatingWindow(updateState = true) {
+    const popup = this.floatingWindow
+    this.floatingWindow = null
+
+    if (popup && !popup.closed) {
+      popup.removeEventListener('beforeunload', this.onFloatingWindowClose)
+      popup.removeEventListener('keydown', this.onFloatingWindowKeyDown)
+      popup.document.removeEventListener(
+        'mousemove',
+        this.onFloatingWindowMouseMove
+      )
+      popup.document.removeEventListener(
+        'mouseup',
+        this.onFloatingWindowMouseUp,
+        true
+      )
+      popup.close()
+    }
+
+    if (
+      updateState &&
+      (this.state.floatingDocument ||
+        this.state.isDraggingFloating ||
+        this.state.isDockTarget ||
+        this.state.isDocking)
+    ) {
+      this.setState({
+        floatingDocument: null,
+        isDraggingFloating: false,
+        isDockTarget: false,
+        isDocking: false,
+      })
     }
   }
 
-  private onHeaderMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
+  private onFloatingWindowClose = () => {
+    this.floatingWindow = null
+    this.clearDockTimeout()
+    this.props.onReattach()
+  }
+
+  private clearDockTimeout() {
+    if (this.dockTimeout !== null) {
+      window.clearTimeout(this.dockTimeout)
+      this.dockTimeout = null
+    }
+  }
+
+  private onFloatingWindowKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      this.dockBack()
+    }
+  }
+
+  private dockBack = () => {
+    if (!this.props.isDetached || this.dockTimeout !== null) {
+      return
+    }
+
+    this.setState({
+      isDraggingFloating: false,
+      isDockTarget: false,
+      isDocking: true,
+    })
+    this.dockTimeout = window.setTimeout(() => {
+      this.dockTimeout = null
+      this.props.onReattach()
+    }, 180)
+  }
+
+  private onFloatingHeaderMouseDown = (
+    event: React.MouseEvent<HTMLElement>
+  ) => {
     if (event.button !== 0) {
       return
     }
@@ -197,172 +268,140 @@ export class DetachedPanel extends React.Component<
       return
     }
 
+    const popup = this.floatingWindow
+    if (!popup || popup.closed) {
+      return
+    }
+
     event.preventDefault()
-    this.dragStartX = event.clientX
-    this.dragStartY = event.clientY
-    this.panelStartX = this.state.x
-    this.panelStartY = event.clientY ? this.state.y : 0
-    this.isPanelDragging = true
-
-    if (typeof window !== 'undefined') {
-      window.addEventListener('mousemove', this.onPanelDragMouseMove)
-      window.addEventListener('mouseup', this.onPanelDragMouseUp)
-    }
-
-    this.setState({ isDragging: true })
-  }
-
-  private onPanelDragMouseMove = (event: MouseEvent) => {
-    if (!this.isPanelDragging) {
-      return
-    }
-
-    const deltaX = event.clientX - this.dragStartX
-    const deltaY = event.clientY - this.dragStartY
-    let newX = this.panelStartX + deltaX
-    let newY = this.panelStartY + deltaY
-
-    const winW = typeof window !== 'undefined' ? window.innerWidth : 1200
-    const winH = typeof window !== 'undefined' ? window.innerHeight : 800
-
-    newX = Math.max(10, Math.min(newX, winW - 120))
-    newY = Math.max(30, Math.min(newY, winH - 50))
-
-    let isNearDockZone = false
-    if (this.placeholderRef.current) {
-      const rect = this.placeholderRef.current.getBoundingClientRect()
-      if (
-        event.clientX >= rect.left - 60 &&
-        event.clientX <= rect.right + 60 &&
-        event.clientY >= rect.top - 60 &&
-        event.clientY <= rect.bottom + 60
-      ) {
-        isNearDockZone = true
-      }
-    }
-
-    this.setState({
-      x: newX,
-      y: newY,
-      isNearDockZone,
-    })
-  }
-
-  private onPanelDragMouseUp = () => {
-    this.isPanelDragging = false
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('mousemove', this.onPanelDragMouseMove)
-      window.removeEventListener('mouseup', this.onPanelDragMouseUp)
-    }
-
-    if (this.state.isNearDockZone) {
-      this.setState({ isDragging: false, isNearDockZone: false })
-      this.props.onReattach()
-      return
-    }
-
-    this.setState({ isDragging: false, isNearDockZone: false })
-  }
-
-  private onHeaderDoubleClick = () => {
-    this.props.onReattach()
-  }
-
-  private onResizerMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0) {
-      return
-    }
-    event.preventDefault()
-    event.stopPropagation()
-
-    this.resizeStartX = event.clientX
-    this.resizeStartY = event.clientY
-    this.resizeStartWidth = this.state.width
-    this.resizeStartHeight = this.state.height
-    this.isPanelResizing = true
-
-    if (typeof window !== 'undefined') {
-      window.addEventListener('mousemove', this.onResizerMouseMove)
-      window.addEventListener('mouseup', this.onResizerMouseUp)
-    }
-
-    this.setState({ isResizing: true })
-  }
-
-  private onResizerMouseMove = (event: MouseEvent) => {
-    if (!this.isPanelResizing) {
-      return
-    }
-
-    const deltaX = event.clientX - this.resizeStartX
-    const deltaY = event.clientY - this.resizeStartY
-
-    const winW = typeof window !== 'undefined' ? window.innerWidth : 1200
-    const winH = typeof window !== 'undefined' ? window.innerHeight : 800
-
-    const newWidth = Math.max(
-      300,
-      Math.min(winW - this.state.x - 16, this.resizeStartWidth + deltaX)
+    this.floatingDragStartX = event.screenX
+    this.floatingDragStartY = event.screenY
+    this.floatingWindowStartX = popup.screenX
+    this.floatingWindowStartY = popup.screenY
+    popup.document.addEventListener('mousemove', this.onFloatingWindowMouseMove)
+    popup.document.addEventListener(
+      'mouseup',
+      this.onFloatingWindowMouseUp,
+      true
     )
-    const newHeight = Math.max(
-      200,
-      Math.min(winH - this.state.y - 16, this.resizeStartHeight + deltaY)
+    this.setState({ isDraggingFloating: true, isDockTarget: false })
+  }
+
+  private onFloatingWindowMouseMove = (event: MouseEvent) => {
+    const popup = this.floatingWindow
+    if (!popup || popup.closed) {
+      return
+    }
+
+    const deltaX = event.screenX - this.floatingDragStartX
+    const deltaY = event.screenY - this.floatingDragStartY
+    popup.moveTo(
+      this.floatingWindowStartX + deltaX,
+      this.floatingWindowStartY + deltaY
     )
 
-    this.setState({
-      width: newWidth,
-      height: newHeight,
-    })
+    const isDockTarget = this.isPointOverDockZone(event.screenX, event.screenY)
+    if (isDockTarget !== this.state.isDockTarget) {
+      this.setState({ isDockTarget })
+    }
   }
 
-  private onResizerMouseUp = () => {
-    this.isPanelResizing = false
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('mousemove', this.onResizerMouseMove)
-      window.removeEventListener('mouseup', this.onResizerMouseUp)
+  private onFloatingWindowMouseUp = (event: MouseEvent) => {
+    const popup = this.floatingWindow
+    if (popup && !popup.closed) {
+      popup.document.removeEventListener(
+        'mousemove',
+        this.onFloatingWindowMouseMove
+      )
+      popup.document.removeEventListener(
+        'mouseup',
+        this.onFloatingWindowMouseUp,
+        true
+      )
     }
-    this.setState({ isResizing: false })
+
+    const shouldDock = this.isPointOverDockZone(event.screenX, event.screenY)
+    this.setState({ isDraggingFloating: false, isDockTarget: false })
+    if (shouldDock) {
+      this.dockBack()
+    }
+  }
+
+  private isPointOverDockZone(screenX: number, screenY: number): boolean {
+    const left = window.screenLeft ?? window.screenX ?? 0
+    const top = window.screenTop ?? window.screenY ?? 0
+    const right = left + window.innerWidth
+    const bottom = top + window.innerHeight
+    const edgeSize = 56
+    const insideHorizontalBounds = screenX >= left && screenX <= right
+    const insideVerticalBounds = screenY >= top && screenY <= bottom
+
+    return (
+      (insideHorizontalBounds &&
+        (screenY <= top + edgeSize || screenY >= bottom - edgeSize)) ||
+      (insideVerticalBounds &&
+        (screenX <= left + edgeSize || screenX >= right - edgeSize))
+    )
+  }
+
+  private renderDockTargetOverlay(): JSX.Element {
+    return (
+      <div
+        className={classNames('panel-dock-target-overlay', {
+          'is-docking': this.state.isDocking,
+        })}
+        aria-hidden="true"
+      >
+        <div className="panel-dock-edge panel-dock-edge-top" />
+        <div className="panel-dock-edge panel-dock-edge-right" />
+        <div className="panel-dock-edge panel-dock-edge-bottom" />
+        <div className="panel-dock-edge panel-dock-edge-left" />
+        <div className="panel-dock-target-label">
+          {this.state.isDocking
+            ? `Docking ${this.props.title}…`
+            : `Release to dock ${this.props.title}`}
+        </div>
+      </div>
+    )
   }
 
   private renderFloatingPanel(): JSX.Element {
     const { icon, title, children } = this.props
-    const { x, y, width, height, isDragging, isResizing } = this.state
     const panelIcon = icon ?? octicons.screenFull
 
     return (
       <div
-        ref={this.floatingRef}
         role="dialog"
         aria-label={title}
         className={classNames('floating-undocked-panel', {
-          'is-dragging': isDragging,
-          'is-resizing': isResizing,
+          'is-dragging': this.state.isDraggingFloating,
+          'is-dock-target': this.state.isDockTarget,
+          'is-docking': this.state.isDocking,
         })}
-        style={{
-          left: `${x}px`,
-          top: `${y}px`,
-          width: `${width}px`,
-          height: `${height}px`,
-        }}
       >
-        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
         <header
+          role="toolbar"
+          aria-label={`${title} floating panel controls`}
           className="floating-panel-header"
-          onMouseDown={this.onHeaderMouseDown}
-          onDoubleClick={this.onHeaderDoubleClick}
-          aria-label="Floating panel header. Drag to move, double-click to dock back"
+          onMouseDown={this.onFloatingHeaderMouseDown}
         >
           <div className="title-area">
             <Octicon symbol={panelIcon} className="floating-title-icon" />
             <span className="floating-title-text">{title}</span>
-            <span className="floating-badge">Floating</span>
+            <span className="floating-badge">
+              {this.state.isDocking
+                ? 'Docking'
+                : this.state.isDockTarget
+                ? 'Dock Target'
+                : 'Floating'}
+            </span>
           </div>
 
           <div className="header-actions">
             <Button
               className="dock-back-button"
-              onClick={this.props.onReattach}
-              ariaLabel="Dock back into main window (Esc or Double-click header)"
+              onClick={this.dockBack}
+              ariaLabel="Dock back into main window (Esc)"
             >
               <Octicon symbol={octicons.unfold} />
               <span>Dock Back into Window</span>
@@ -370,7 +409,7 @@ export class DetachedPanel extends React.Component<
             <button
               type="button"
               className="floating-close-button button-component"
-              onClick={this.props.onReattach}
+              onClick={this.dockBack}
               aria-label="Dock back into main window"
             >
               <Octicon symbol={octicons.x} />
@@ -379,14 +418,13 @@ export class DetachedPanel extends React.Component<
         </header>
 
         <div className="floating-panel-content">{children}</div>
-
-        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
-        <div
-          role="separator"
-          aria-label="Resize panel"
-          className="floating-panel-resizer"
-          onMouseDown={this.onResizerMouseDown}
-        />
+        {(this.state.isDockTarget || this.state.isDocking) && (
+          <div className="floating-dock-hint">
+            {this.state.isDocking
+              ? `Docking ${title}…`
+              : 'Release to dock in main window'}
+          </div>
+        )}
       </div>
     )
   }
@@ -395,31 +433,20 @@ export class DetachedPanel extends React.Component<
     const icon = this.props.icon ?? octicons.screenFull
     const description =
       this.props.placeholderDescription ??
-      'Viewing in an in-app floating panel. Drag it back here, double-click its header, or click below to re-dock.'
-    const { isNearDockZone } = this.state
+      'Viewing in a separate window. Close it or use the button below to dock it back.'
 
     return (
       <div
-        ref={this.placeholderRef}
-        className={classNames('panel blankslate detached-panel-placeholder', {
-          'dock-snap-target-active': isNearDockZone,
-        })}
+        className={classNames('panel blankslate detached-panel-placeholder')}
       >
-        <Octicon
-          symbol={isNearDockZone ? octicons.unfold : icon}
-          className="placeholder-icon"
-        />
-        <div className="placeholder-title">
-          {isNearDockZone
-            ? `Release to Dock ${this.props.title}`
-            : `${this.props.title} is detached`}
-        </div>
+        <Octicon symbol={icon} className="placeholder-icon" />
+        <div className="placeholder-title">{this.props.title} is detached</div>
         <div className="placeholder-subtitle">{description}</div>
         <div className="placeholder-actions">
           <Button
             type="submit"
             className="dock-back-button"
-            onClick={this.props.onReattach}
+            onClick={this.dockBack}
           >
             <Octicon symbol={octicons.unfold} />
             <span>Dock Back into Main Window</span>
@@ -436,15 +463,26 @@ export class DetachedPanel extends React.Component<
       return (
         <div className={`detached-panel-container ${className ?? ''}`}>
           {this.renderPlaceholder()}
-          {typeof document !== 'undefined' &&
-            document.body &&
-            ReactDOM.createPortal(this.renderFloatingPanel(), document.body)}
+          {(this.state.isDraggingFloating || this.state.isDocking) &&
+            ReactDOM.createPortal(
+              this.renderDockTargetOverlay(),
+              document.body
+            )}
+          {this.state.floatingDocument &&
+            ReactDOM.createPortal(
+              this.renderFloatingPanel(),
+              this.state.floatingDocument.body
+            )}
         </div>
       )
     }
 
     return (
-      <div className={`attached-panel-container ${className ?? ''}`}>
+      <div
+        className={classNames('attached-panel-container', className, {
+          'is-docking-in': this.state.didJustDock,
+        })}
+      >
         {this.props.children}
       </div>
     )

@@ -840,6 +840,8 @@ app.on('web-contents-created', (event, contents) => {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
+          parent: BrowserWindow.fromWebContents(contents) ?? undefined,
+          skipTaskbar: true,
           minWidth: 450,
           minHeight: 350,
           frame: true,

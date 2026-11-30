@@ -166,7 +166,8 @@ export class DraggablePanelBar extends React.Component<
       ? `Click and drag bar to undock ${label}`
       : undefined
 
-    const ghostIcon = icon ?? (isDetachable ? octicons.unfold : octicons.grabber)
+    const ghostIcon =
+      icon ?? (isDetachable ? octicons.unfold : octicons.grabber)
 
     return (
       <div
@@ -183,17 +184,30 @@ export class DraggablePanelBar extends React.Component<
         {isDragging && (
           <div className="drag-to-detach-ghost-overlay">
             <div
-              className={classNames('drag-to-detach-ghost', 'chrome-tab-ghost', {
-                ready: isDetachable,
-              })}
+              className={classNames(
+                'drag-to-detach-ghost',
+                'chrome-tab-ghost',
+                {
+                  ready: isDetachable,
+                }
+              )}
               style={{
                 left: mouseX + 16,
                 top: mouseY + 16,
               }}
             >
-              <div className="ghost-header">
-                <Octicon symbol={ghostIcon} className="ghost-icon" />
-                <span className="ghost-title">{label}</span>
+              <div className="panel-preview-titlebar">
+                <span className="ghost-header">
+                  <Octicon symbol={ghostIcon} className="ghost-icon" />
+                  <span className="ghost-title">{label}</span>
+                </span>
+                <span className="panel-preview-window-control" />
+              </div>
+              <div className="panel-preview-content" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+                <span />
               </div>
               <span className="ghost-instruction">
                 {isDetachable

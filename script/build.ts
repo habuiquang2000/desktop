@@ -99,8 +99,22 @@ const outRoot = path.join(projectRoot, 'out')
 
 console.log(`Building for ${getChannel()}…`)
 
+stopBuildOutputProcesses()
+
 console.log('Removing old distribution…')
-rmSync(getDistRoot(), { recursive: true, force: true })
+const distRoot = getDistRoot()
+if (existsSync(distRoot)) {
+  for (const entry of readdirSync(distRoot)) {
+    rmSync(join(distRoot, entry), {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 500,
+    })
+  }
+} else {
+  mkdirSync(distRoot, { recursive: true })
+}
 
 console.log('Copying dependencies…')
 copyDependencies()
@@ -160,6 +174,61 @@ verifyInjectedSassVariables(outRoot)
   .then(appPaths => {
     console.log(`Built to ${appPaths}`)
   })
+
+/** Stops processes running from the distribution directory before it is replaced. */
+function stopBuildOutputProcesses() {
+  if (process.platform !== 'win32') {
+    return
+  }
+
+  console.log('Stopping processes using the distribution…')
+  const script = `
+$root = [IO.Path]::GetFullPath($env:DESKTOP_DIST_ROOT).TrimEnd([char[]]@('\\', '/')) + [IO.Path]::DirectorySeparatorChar
+function Get-DistributionProcesses {
+  Get-Process | Where-Object {
+    try {
+      $_.Refresh()
+      -not $_.HasExited -and
+      $_.Path -and
+      [IO.Path]::GetFullPath($_.Path).StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)
+    } catch {
+      $false
+    }
+  }
+}
+$processes = @(Get-DistributionProcesses)
+$stoppedProcessIds = @{}
+$remaining = $processes
+for ($attempt = 0; $attempt -lt 40 -and $remaining.Count -gt 0; $attempt++) {
+  foreach ($process in $remaining) {
+    if (-not $stoppedProcessIds.ContainsKey($process.Id)) {
+      $process.Refresh()
+      if (-not $process.HasExited) {
+        Write-Output "Stopping $($process.ProcessName) (PID $($process.Id))"
+        Stop-Process -Id $process.Id -Force -ErrorAction Stop
+        $process.WaitForExit(5000)
+      }
+      $stoppedProcessIds[$process.Id] = $true
+    }
+  }
+  Start-Sleep -Milliseconds 250
+  $remaining = @(Get-DistributionProcesses)
+}
+if ($remaining.Count -gt 0) {
+  Write-Error "Processes are still using the distribution directory: $($remaining.Id -join ', ')"
+  exit 1
+}
+`
+
+  cp.execFileSync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', script],
+    {
+      env: { ...process.env, DESKTOP_DIST_ROOT: getDistRoot() },
+      stdio: 'inherit',
+    }
+  )
+}
 
 async function packageApp() {
   const packagerModuleName = '@electron/packager'

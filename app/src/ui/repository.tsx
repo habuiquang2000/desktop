@@ -1,4 +1,5 @@
 import * as React from 'react'
+import classNames from 'classnames'
 import { Repository } from '../models/repository'
 import { Commit, CommitOneLine } from '../models/commit'
 import { TipState } from '../models/tip'
@@ -745,7 +746,13 @@ export class RepositoryView extends React.Component<
 
   public render() {
     return (
-      <UiView id="repository">
+      <UiView
+        id="repository"
+        className={classNames({
+          'sidebar-detached': this.state.isSidebarDetached,
+          'diff-detached': this.state.isDiffDetached,
+        })}
+      >
         {this.renderSidebar()}
         {this.renderContent()}
         {this.maybeRenderTutorialPanel()}

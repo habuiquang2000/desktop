@@ -417,6 +417,7 @@ export class Tooltip<T extends TooltipTarget> extends React.Component<
     elem.addEventListener('tooltip-shown', this.onTooltipShown)
     elem.addEventListener('tooltip-hidden', this.onTooltipHidden)
     elem.addEventListener('click', this.onTargetClick)
+    elem.addEventListener('contextmenu', this.onTargetContextMenu)
     elem.addEventListener('keydown', this.onKeyDown)
   }
 
@@ -434,6 +435,7 @@ export class Tooltip<T extends TooltipTarget> extends React.Component<
       prevTarget.removeEventListener('focusout', this.onTargetBlur)
       prevTarget.removeEventListener('blur', this.onTargetBlur)
       prevTarget.removeEventListener('click', this.onTargetClick)
+      prevTarget.removeEventListener('contextmenu', this.onTargetContextMenu)
       prevTarget.removeEventListener('keydown', this.onKeyDown)
     }
   }
@@ -460,6 +462,13 @@ export class Tooltip<T extends TooltipTarget> extends React.Component<
     if (!this.props.isToggleTip) {
       this.hideTooltip()
     }
+  }
+
+  private onTargetContextMenu = () => {
+    // A context-menu invocation can leave the previously focused list row
+    // focused. Dismiss its focus tooltip so it cannot linger over another pane.
+    this.mouseOverTarget = false
+    this.hideTooltip()
   }
 
   private onTargetFocus = (event: FocusEvent) => {
