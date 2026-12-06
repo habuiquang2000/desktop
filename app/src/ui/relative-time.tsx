@@ -174,10 +174,10 @@ export class RelativeTime extends React.Component<
   }
 
   public render() {
+    const text = `${this.state.absoluteText} (${this.state.relativeText})`
+
     if (this.props.tooltip === false) {
-      return (
-        <span className={this.props.className}>{this.state.relativeText}</span>
-      )
+      return <span className={this.props.className}>{text}</span>
     }
 
     return (
@@ -185,7 +185,7 @@ export class RelativeTime extends React.Component<
         className={this.props.className}
         tooltip={this.state.absoluteText}
       >
-        {this.state.relativeText}
+        {text}
       </TooltippedContent>
     )
   }

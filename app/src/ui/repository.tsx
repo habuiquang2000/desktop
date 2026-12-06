@@ -8,6 +8,10 @@ import { Changes, ChangesSidebar } from './changes'
 import { NoChanges } from './changes/no-changes'
 import { MultipleSelection } from './changes/multiple-selection'
 import { FilesChangedBadge } from './changes/files-changed-badge'
+import {
+  DefaultExcludePatterns,
+  matchesExcludePatterns,
+} from '../lib/stores/helpers/default-exclude-storage'
 import { SelectedCommits, CompareSidebar } from './history'
 import { DetachedPanel, DraggablePanelBar } from './popout'
 import * as octicons from './octicons/octicons.generated'
@@ -121,6 +125,12 @@ interface IRepositoryViewProps {
 
   /** Whether or not to show the changes filter */
   readonly showChangesFilter: boolean
+
+  /** Whether default-excluded paths are hidden from the changes list */
+  readonly defaultExcludeEnabled?: boolean
+
+  /** Path patterns excluded by default from the changes list */
+  readonly defaultExcludePatterns?: ReadonlyArray<string>
 
   /**
    * Whether or not to skip blocking commit hooks when creating commits
@@ -249,8 +259,16 @@ export class RepositoryView extends React.Component<
   }
 
   private renderChangesBadge(): JSX.Element | null {
+    const { files } = this.props.state.changesState.workingDirectory
+    const defaultExcludeEnabled = this.props.defaultExcludeEnabled ?? false
+    const defaultExcludePatterns =
+      this.props.defaultExcludePatterns ?? DefaultExcludePatterns
     const filesChangedCount =
-      this.props.state.changesState.workingDirectory.files.length
+      this.props.showChangesFilter && defaultExcludeEnabled
+        ? files.filter(
+            f => !matchesExcludePatterns(f.path, defaultExcludePatterns)
+          ).length
+        : files.length
 
     if (filesChangedCount <= 0) {
       return null
@@ -377,6 +395,8 @@ export class RepositoryView extends React.Component<
         commitSpellcheckEnabled={this.props.commitSpellcheckEnabled}
         showCommitLengthWarning={this.props.showCommitLengthWarning}
         showChangesFilter={this.props.showChangesFilter}
+        defaultExcludeEnabled={this.props.defaultExcludeEnabled}
+        defaultExcludePatterns={this.props.defaultExcludePatterns}
         skipCommitHooks={this.props.skipCommitHooks}
         signOffCommits={this.props.signOffCommits}
         allowEmptyCommit={this.props.allowEmptyCommit}
@@ -670,12 +690,37 @@ export class RepositoryView extends React.Component<
         return null
       }
 
+      const { preMergeConflicts } = this.props.state.changesState
+      const { tip, defaultBranch, allBranches } = this.props.state.branchesState
+      const preMergeFile =
+        preMergeConflicts?.conflictedFiles.get(selectedFile.path) ?? null
+      const theirsBranch =
+        preMergeConflicts !== null
+          ? (defaultBranch !== null &&
+            defaultBranch.name === preMergeConflicts.targetBranchName
+              ? defaultBranch
+              : allBranches.find(
+                  b => b.name === preMergeConflicts.targetBranchName
+                )) ?? null
+          : null
+      const preMergeConflict =
+        preMergeFile !== null &&
+        tip.kind === TipState.Valid &&
+        theirsBranch !== null
+          ? {
+              source: preMergeFile.source,
+              oursBranch: tip.branch,
+              theirsBranch,
+            }
+          : null
+
       return (
         <Changes
           repository={this.props.repository}
           dispatcher={this.props.dispatcher}
           file={selectedFile}
           diff={diff}
+          preMergeConflict={preMergeConflict}
           isCommitting={
             this.props.state.isCommitting ||
             isRepositoryAffectedByAssistedCommit(this.props.repository.path) ||

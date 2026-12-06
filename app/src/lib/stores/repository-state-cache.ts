@@ -445,6 +445,8 @@ function getInitialRepositoryState(commitMode: CommitMode): IRepositoryState {
         isDeletedFile: false,
         isExcludedFromCommit: false,
       },
+      fileListSortMode: 'default',
+      preMergeConflicts: null,
     },
     selectedSection: RepositorySectionTab.Changes,
     branchesState: {

@@ -27,6 +27,7 @@ import {
   MultiCommitOperationConflictState,
   IMultiCommitOperationState,
   CommitOptions,
+  ChangesListSortMode,
 } from '../../lib/app-state'
 import { assertNever, fatalError } from '../../lib/fatal-error'
 import {
@@ -376,6 +377,21 @@ export class Dispatcher {
   /** Set the repository filter text. */
   public setRepositoryFilterText(text: string): Promise<void> {
     return this.appStore._setRepositoryFilterText(text)
+  }
+
+  /** Add a search query to the repository filter history. */
+  public addRepositorySearchHistory(query: string): Promise<void> {
+    return this.appStore._addRepositorySearchHistory(query)
+  }
+
+  /** Remove a single query from the repository filter history. */
+  public removeRepositorySearchHistoryItem(query: string): Promise<void> {
+    return this.appStore._removeRepositorySearchHistoryItem(query)
+  }
+
+  /** Clear all repository filter history. */
+  public clearRepositorySearchHistory(): Promise<void> {
+    return this.appStore._clearRepositorySearchHistory()
   }
 
   /** Select the repository. */
@@ -4604,6 +4620,13 @@ export class Dispatcher {
     )
   }
 
+  public setChangesListSortMode(
+    repository: Repository,
+    sortMode: ChangesListSortMode
+  ) {
+    return this.appStore._setChangesListSortMode(repository, sortMode)
+  }
+
   public async createPushProtectionBypass(
     reason: BypassReasonType,
     placeholderId: string,
@@ -4618,6 +4641,17 @@ export class Dispatcher {
 
   public toggleChangesFilterVisibility() {
     this.appStore._toggleChangesFilterVisibility()
+  }
+
+  public setDefaultExcludeEnabled(enabled: boolean, repository?: Repository) {
+    this.appStore._setDefaultExcludeEnabled(enabled, repository)
+  }
+
+  public setDefaultExcludePatterns(
+    patterns: ReadonlyArray<string>,
+    repository?: Repository
+  ) {
+    this.appStore._setDefaultExcludePatterns(patterns, repository)
   }
 
   /** Set the selected Copilot model for a specific feature. */

@@ -291,7 +291,9 @@ describe('updateChangedFiles', () => {
       )
 
       const readme = workingDirectory.files.find(f => f.path === 'README.md')
-      const pkg = workingDirectory.files.find(f => f.path === 'app/package.json')
+      const pkg = workingDirectory.files.find(
+        f => f.path === 'app/package.json'
+      )
 
       assert(readme !== undefined)
       assert.equal(

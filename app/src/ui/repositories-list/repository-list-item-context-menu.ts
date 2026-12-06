@@ -3,7 +3,7 @@ import {
   getRepositoryAccountIdentity,
 } from '../../models/repository'
 import { Account, isSameAccount } from '../../models/account'
-import { IMenuItem } from '../../lib/menu-item'
+import { IMenuItem, getMenuIcon } from '../../lib/menu-item'
 import { Repositoryish } from './group-repositories'
 import { writeClipboardText } from '../main-process-proxy'
 import {
@@ -54,41 +54,49 @@ export const generateRepositoryListContextMenu = (
     ...buildRepositorySettingsMenuItems(config),
     {
       label: __DARWIN__ ? 'Mirror Repository…' : 'Mirror repository…',
+      icon: getMenuIcon('mirror'),
       action: () => config.onMirrorRepository?.(repository as Repository),
       enabled: !missing && repository instanceof Repository,
     },
     {
       label: __DARWIN__ ? 'Copy Repo Name' : 'Copy repo name',
+      icon: getMenuIcon('copy'),
       action: () => writeClipboardText(repository.name),
     },
     {
       label: __DARWIN__ ? 'Copy Repo Path' : 'Copy repo path',
+      icon: getMenuIcon('fileDirectory'),
       action: () => writeClipboardText(repository.path),
     },
     { type: 'separator' },
     {
       label: 'View on GitHub',
+      icon: getMenuIcon('markGithub'),
       action: () => config.onViewOnGitHub(repository),
       enabled: github,
     },
     {
       label: openInShell,
+      icon: getMenuIcon('terminal'),
       action: () => config.onOpenInShell(repository),
       enabled: !missing,
     },
     {
       label: RevealInFileManagerLabel,
+      icon: getMenuIcon('fileDirectory'),
       action: () => config.onShowRepository(repository),
       enabled: !missing,
     },
     {
       label: openInExternalEditor,
+      icon: getMenuIcon('pencil'),
       action: () => config.onOpenInExternalEditor(repository),
       enabled: !missing,
     },
     { type: 'separator' },
     {
       label: config.askForConfirmationOnRemoveRepository ? 'Remove…' : 'Remove',
+      icon: getMenuIcon('trash'),
       action: () => config.onRemoveRepository(repository),
     },
   ]
@@ -109,6 +117,7 @@ const buildAliasMenuItems = (
   const items: Array<IMenuItem> = [
     {
       label: __DARWIN__ ? `${verb} Alias` : `${verb} alias`,
+      icon: getMenuIcon('pencil'),
       action: () => config.onChangeRepositoryAlias(repository),
     },
   ]
@@ -116,6 +125,7 @@ const buildAliasMenuItems = (
   if (repository.alias !== null) {
     items.push({
       label: __DARWIN__ ? 'Remove Alias' : 'Remove alias',
+      icon: getMenuIcon('trash'),
       action: () => config.onRemoveRepositoryAlias(repository),
     })
   }
@@ -141,6 +151,7 @@ const buildWorktreeMenuItems = (
   if (onShowWorktrees !== undefined) {
     items.push({
       label: __DARWIN__ ? 'Show Worktrees' : 'Show worktrees',
+      icon: getMenuIcon('gitBranch'),
       action: () => onShowWorktrees(repository),
     })
   }
@@ -148,6 +159,7 @@ const buildWorktreeMenuItems = (
   if (onCreateWorktree !== undefined) {
     items.push({
       label: __DARWIN__ ? 'New Worktree…' : 'New worktree…',
+      icon: getMenuIcon('plus'),
       action: () => onCreateWorktree(repository),
     })
   }
@@ -211,7 +223,7 @@ const buildAccountMenuItems = (
     })
   }
 
-  return [{ label: 'Account', submenu }]
+  return [{ label: 'Account', icon: getMenuIcon('person'), submenu }]
 }
 
 const buildRepositorySettingsMenuItems = (
@@ -226,6 +238,7 @@ const buildRepositorySettingsMenuItems = (
   return [
     {
       label: __DARWIN__ ? 'Repository Settings…' : 'Repository settings…',
+      icon: getMenuIcon('gear'),
       action: () => config.onShowRepositorySettings(repository),
     },
   ]

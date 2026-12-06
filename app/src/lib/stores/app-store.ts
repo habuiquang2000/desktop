@@ -1,5 +1,14 @@
 import { storePushAfterCommit } from './helpers/commit-push-storage'
 import { storeFileSelections } from './helpers/file-selection-storage'
+import {
+  DefaultExcludeEnabledDefault,
+  DefaultExcludePatterns,
+  getDefaultExcludeEnabled,
+  getDefaultExcludePatterns,
+  matchesExcludePatterns,
+  setDefaultExcludeEnabled as persistDefaultExcludeEnabled,
+  setDefaultExcludePatterns as persistDefaultExcludePatterns,
+} from './helpers/default-exclude-storage'
 import { verifyRepositoryGitSpawnFence } from '../git/repository-operation'
 import { AssistedCommitCoordinator } from '../assisted-commit/coordinator'
 import { recordAssistedCommitMetric } from '../assisted-commit/metrics'
@@ -192,12 +201,14 @@ import {
   isRebaseConflictState,
   isCherryPickConflictState,
   IFileListFilterState,
+  ChangesListSortMode,
   isMergeConflictState,
   IMultiCommitOperationState,
   ConflictState,
   IConstrainedValue,
   ICompareState,
   CommitOptions,
+  IBranchesState,
 } from '../app-state'
 import {
   findEditorOrDefault,
@@ -240,6 +251,7 @@ import {
   getRebaseSnapshot,
   IStatusResult,
   GitError,
+  merge as gitMerge,
   MergeResult,
   getBranchesDifferingFromUpstream,
   deleteLocalBranch,
@@ -315,7 +327,7 @@ import {
 import { hasShownWelcomeFlow, markWelcomeFlowComplete } from '../welcome'
 import { WindowState } from '../window-state'
 import { TypedBaseStore } from './base-store'
-import { MergeTreeResult } from '../../models/merge'
+import { IPreMergeConflictsState, MergeTreeResult } from '../../models/merge'
 import { promiseWithMinimumTimeout } from '../promise'
 import { BackgroundFetcher } from './helpers/background-fetcher'
 import { RepositoryStateCache } from './repository-state-cache'
@@ -330,6 +342,8 @@ import {
   getNumber,
   getNumberArray,
   setNumberArray,
+  getStringArray,
+  setStringArray,
   getEnum,
   getObject,
   setObject,
@@ -438,7 +452,10 @@ import { pathExists } from '../path-exists'
 import { offsetFromNow } from '../offset-from'
 import { findContributionTargetDefaultBranch } from '../branch'
 import { ValidNotificationPullRequestReview } from '../valid-notification-pull-request-review'
-import { determineMergeability } from '../git/merge-tree'
+import {
+  detectPreMergeConflicts,
+  determineMergeability,
+} from '../git/merge-tree'
 import { PopupManager } from '../popup-manager'
 import { resizableComponentClass } from '../../ui/resizable'
 import { compare } from '../compare'
@@ -505,8 +522,11 @@ const defaultSidebarWidth: number = 250
 const sidebarWidthConfigKey: string = 'sidebar-width'
 
 const defaultDockedRepositoryListWidth: number = 280
-const dockedRepositoryListWidthConfigKey: string = 'docked-repository-list-width'
+const dockedRepositoryListWidthConfigKey: string =
+  'docked-repository-list-width'
 const isRepositoryListDockedConfigKey: string = 'is-repository-list-docked'
+const repositorySearchHistoryConfigKey: string = 'repository-search-history'
+const MaxRepositorySearchHistory = 10
 
 const defaultCommitSummaryWidth: number = 250
 const commitSummaryWidthConfigKey: string = 'commit-summary-width'
@@ -685,13 +705,17 @@ export class AppStore extends TypedBaseStore<IAppState> {
 
   private sidebarWidth = constrain(defaultSidebarWidth)
   private isRepositoryListDocked: boolean = false
-  private dockedRepositoryListWidth = constrain(defaultDockedRepositoryListWidth)
+  private dockedRepositoryListWidth = constrain(
+    defaultDockedRepositoryListWidth
+  )
   private commitSummaryWidth = constrain(defaultCommitSummaryWidth)
   private stashedFilesWidth = constrain(defaultStashedFilesWidth)
   private pullRequestFileListWidth = constrain(defaultPullRequestFileListWidth)
   private branchDropdownWidth = constrain(defaultBranchDropdownWidth)
   private worktreeDropdownWidth = constrain(defaultWorktreeDropdownWidth)
   private pushPullButtonWidth = constrain(defaultPushPullButtonWidth)
+
+  private readonly preMergeConflictCheckGeneration = new Map<string, number>()
 
   private windowState: WindowState | null = null
   private windowZoomFactor: number = 1
@@ -739,6 +763,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
 
   /** The current repository filter text */
   private repositoryFilterText: string = ''
+
+  /** Recent search queries used in the repository filter */
+  private repositorySearchHistory: ReadonlyArray<string> = []
 
   private currentMergeTreePromise: Promise<void> | null = null
 
@@ -829,6 +856,8 @@ export class AppStore extends TypedBaseStore<IAppState> {
   private alwaysUseCopilotForConflictResolution: boolean = false
 
   private showChangesFilter: boolean = false
+  private defaultExcludeEnabled: boolean = DefaultExcludeEnabledDefault
+  private defaultExcludePatterns: ReadonlyArray<string> = DefaultExcludePatterns
 
   private selectedCopilotModelsByAccount: CopilotModelSelectionsByAccount =
     new Map()
@@ -1453,6 +1482,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
       showSideBySideDiff: this.showSideBySideDiff,
       selectedShell: this.selectedShell,
       repositoryFilterText: this.repositoryFilterText,
+      repositorySearchHistory: this.repositorySearchHistory,
       resolvedExternalEditor: this.resolvedExternalEditor,
       selectedCloneRepositoryTab: this.selectedCloneRepositoryTab,
       selectedCloneAccount: this.selectedCloneAccount,
@@ -1495,6 +1525,8 @@ export class AppStore extends TypedBaseStore<IAppState> {
       alwaysUseCopilotForConflictResolution:
         this.alwaysUseCopilotForConflictResolution,
       showChangesFilter: this.showChangesFilter,
+      defaultExcludeEnabled: this.defaultExcludeEnabled,
+      defaultExcludePatterns: this.defaultExcludePatterns,
       selectedCopilotModelsByAccount: this.selectedCopilotModelsByAccount,
       copilotModelsByAccount: this.copilotModelsByAccount,
       copilotQuotaSnapshotsByAccount: this.copilotQuotaSnapshotsByAccount,
@@ -1612,6 +1644,8 @@ export class AppStore extends TypedBaseStore<IAppState> {
     } else {
       this.emitUpdate()
     }
+
+    void this.refreshPreMergeConflicts(repository)
   }
 
   private clearBranchProtectionState(repository: Repository) {
@@ -2248,6 +2282,40 @@ export class AppStore extends TypedBaseStore<IAppState> {
   }
 
   /** This shouldn't be called directly. See `Dispatcher`. */
+  public async _addRepositorySearchHistory(query: string): Promise<void> {
+    const trimmed = query.trim()
+    if (trimmed.length === 0) {
+      return
+    }
+
+    const updated = [
+      trimmed,
+      ...this.repositorySearchHistory.filter(item => item !== trimmed),
+    ].slice(0, MaxRepositorySearchHistory)
+
+    this.repositorySearchHistory = updated
+    setStringArray(repositorySearchHistoryConfigKey, updated)
+    this.emitUpdate()
+  }
+
+  /** This shouldn't be called directly. See `Dispatcher`. */
+  public async _removeRepositorySearchHistoryItem(
+    query: string
+  ): Promise<void> {
+    const updated = this.repositorySearchHistory.filter(item => item !== query)
+    this.repositorySearchHistory = updated
+    setStringArray(repositorySearchHistoryConfigKey, updated)
+    this.emitUpdate()
+  }
+
+  /** This shouldn't be called directly. See `Dispatcher`. */
+  public async _clearRepositorySearchHistory(): Promise<void> {
+    this.repositorySearchHistory = []
+    localStorage.removeItem(repositorySearchHistoryConfigKey)
+    this.emitUpdate()
+  }
+
+  /** This shouldn't be called directly. See `Dispatcher`. */
   public async _changeFileSelection(
     repository: Repository,
     file: CommittedFileChange
@@ -2703,6 +2771,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
       isRepositoryListDockedConfigKey,
       false
     )
+    this.repositorySearchHistory = getStringArray(
+      repositorySearchHistoryConfigKey
+    ).slice(0, MaxRepositorySearchHistory)
     this.dockedRepositoryListWidth = constrain(
       getNumber(
         dockedRepositoryListWidthConfigKey,
@@ -2931,6 +3002,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
       showChangesFilterKey,
       showChangesFilterDefault
     )
+
+    this.defaultExcludeEnabled = getDefaultExcludeEnabled()
+    this.defaultExcludePatterns = getDefaultExcludePatterns()
 
     this.selectedCopilotModelsByAccount =
       this.loadCopilotModelSelectionsByAccount()
@@ -3289,6 +3363,108 @@ export class AppStore extends TypedBaseStore<IAppState> {
       this._triggerConflictsFlow(repository, status)
     }
 
+    this.emitUpdate()
+    void this.refreshPreMergeConflicts(repository)
+  }
+
+  private resolvePreMergeTargetBranch(
+    branchesState: IBranchesState
+  ): Branch | null {
+    const { tip, defaultBranch, allBranches } = branchesState
+    if (tip.kind !== TipState.Valid) {
+      return null
+    }
+
+    const oursBranch = tip.branch
+    if (
+      defaultBranch !== null &&
+      defaultBranch.name !== oursBranch.name &&
+      defaultBranch.tip.sha !== oursBranch.tip.sha
+    ) {
+      return defaultBranch
+    }
+
+    if (oursBranch.upstream !== null) {
+      const upstreamBranch = allBranches.find(
+        b => b.name === oursBranch.upstream
+      )
+      if (
+        upstreamBranch !== undefined &&
+        upstreamBranch.tip.sha !== oursBranch.tip.sha
+      ) {
+        return upstreamBranch
+      }
+    }
+
+    return null
+  }
+
+  private async refreshPreMergeConflicts(
+    repository: Repository
+  ): Promise<void> {
+    const generation =
+      (this.preMergeConflictCheckGeneration.get(repository.path) ?? 0) + 1
+    this.preMergeConflictCheckGeneration.set(repository.path, generation)
+
+    const state = this.repositoryStateCache.get(repository)
+    if (state.changesState.conflictState !== null) {
+      if (state.changesState.preMergeConflicts !== null) {
+        this.repositoryStateCache.updateChangesState(repository, () => ({
+          preMergeConflicts: null,
+        }))
+        this.emitUpdate()
+      }
+      return
+    }
+
+    const { branchesState } = state
+    if (branchesState.tip.kind !== TipState.Valid) {
+      if (state.changesState.preMergeConflicts !== null) {
+        this.repositoryStateCache.updateChangesState(repository, () => ({
+          preMergeConflicts: null,
+        }))
+        this.emitUpdate()
+      }
+      return
+    }
+
+    const oursBranch = branchesState.tip.branch
+    const theirsBranch = this.resolvePreMergeTargetBranch(branchesState)
+    if (theirsBranch === null) {
+      if (state.changesState.preMergeConflicts !== null) {
+        this.repositoryStateCache.updateChangesState(repository, () => ({
+          preMergeConflicts: null,
+        }))
+        this.emitUpdate()
+      }
+      return
+    }
+
+    const conflictedFiles = await detectPreMergeConflicts(
+      repository,
+      oursBranch,
+      theirsBranch,
+      state.changesState.workingDirectory
+    )
+
+    if (
+      this.preMergeConflictCheckGeneration.get(repository.path) !== generation
+    ) {
+      return
+    }
+
+    const nextPreMergeConflicts: IPreMergeConflictsState | null =
+      conflictedFiles.size > 0
+        ? {
+            targetBranchName: theirsBranch.name,
+            targetBranchSha: theirsBranch.tip.sha,
+            conflictedFiles,
+          }
+        : null
+
+    this.repositoryStateCache.updateChangesState(repository, () => ({
+      preMergeConflicts: nextPreMergeConflicts,
+    }))
     this.emitUpdate()
   }
 
@@ -4317,12 +4493,30 @@ export class AppStore extends TypedBaseStore<IAppState> {
         .files
     this.assistedCommits.selections.retire(repository, files)
 
+    const nonExcludedFiles =
+      includeAll && this.defaultExcludeEnabled
+        ? files.filter(
+            f => !matchesExcludePatterns(f.path, this.defaultExcludePatterns)
+          )
+        : files
+
     storeFileSelections(
       repository,
-      files.map(f => f.path),
+      nonExcludedFiles.map(f => f.path),
       includeAll
     )
     this.repositoryStateCache.updateChangesState(repository, state => {
+      if (includeAll && this.defaultExcludeEnabled) {
+        const updatedFiles = state.workingDirectory.files.map(f =>
+          matchesExcludePatterns(f.path, this.defaultExcludePatterns)
+            ? f.withIncludeAll(false)
+            : f.withIncludeAll(true)
+        )
+        return {
+          workingDirectory: WorkingDirectoryStatus.fromFiles(updatedFiles),
+        }
+      }
+
       const workingDirectory =
         state.workingDirectory.withIncludeAllFiles(includeAll)
       return { workingDirectory }
@@ -9078,8 +9272,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
 
     let updatedRepo = repository
     if (gitStore.defaultRemote?.name === name || name === 'origin') {
-      updatedRepo =
-        await this.repositoryWithRefreshedGitHubRepository(repository)
+      updatedRepo = await this.repositoryWithRefreshedGitHubRepository(
+        repository
+      )
     }
 
     await this._refreshRepository(updatedRepo)
@@ -9113,8 +9308,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
           const remote = await gitStore.addRemote(name, url)
           let updatedRepo = repository
           if (gitStore.defaultRemote?.name === name || name === 'origin') {
-            updatedRepo =
-              await this.repositoryWithRefreshedGitHubRepository(repository)
+            updatedRepo = await this.repositoryWithRefreshedGitHubRepository(
+              repository
+            )
           }
           await this._refreshRepository(updatedRepo)
           if (remote !== null) {
@@ -10022,13 +10218,24 @@ export class AppStore extends TypedBaseStore<IAppState> {
       const isCurrentBranch =
         tip.kind === TipState.Valid && tip.branch.name === targetBranch
 
+      let mergeType: string = 'fast-forward'
       if (isCurrentBranch) {
         const upstreamRef = `upstream/${targetBranch}`
-        await git(
-          ['merge', upstreamRef, '--ff-only'],
-          repository.path,
-          'syncForkMerge'
-        )
+        const mergeResult = await gitMerge(repository, upstreamRef)
+
+        if (mergeResult === MergeResult.Failed) {
+          await this._refreshRepository(repository)
+          this._setBanner({
+            type: BannerType.ForkUpdateFailed,
+            branch: targetBranch,
+            message: `Merge conflict between upstream and local '${targetBranch}'. Please resolve conflicts and commit the merge.`,
+            url: ghRepo?.htmlURL ?? undefined,
+          })
+          return false
+        }
+
+        mergeType =
+          mergeResult === MergeResult.AlreadyUpToDate ? 'none' : 'merge'
 
         // Push to origin
         if (originRemote !== undefined) {
@@ -10054,7 +10261,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
       this._setBanner({
         type: BannerType.SuccessfulForkUpdate,
         branch: targetBranch,
-        mergeType: 'fast-forward',
+        mergeType,
         message: `Successfully synced ${targetBranch} from upstream to origin.`,
       })
       return true
@@ -10063,7 +10270,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
       this._setBanner({
         type: BannerType.ForkUpdateFailed,
         branch: targetBranch,
-        message: `Failed to sync ${targetBranch} from upstream: ${gitErr instanceof Error ? gitErr.message : String(gitErr)}`,
+        message: `Failed to sync ${targetBranch} from upstream: ${
+          gitErr instanceof Error ? gitErr.message : String(gitErr)
+        }`,
         url: ghRepo?.htmlURL ?? undefined,
       })
       return false
@@ -13321,6 +13530,16 @@ export class AppStore extends TypedBaseStore<IAppState> {
     this._updateFileListFilter(repository, { isExcludedFromCommit })
   }
 
+  public _setChangesListSortMode(
+    repository: Repository,
+    fileListSortMode: ChangesListSortMode
+  ) {
+    this.repositoryStateCache.updateChangesState(repository, () => ({
+      fileListSortMode,
+    }))
+    this.emitUpdate()
+  }
+
   public async _createPushProtectionBypass(
     reason: BypassReasonType,
     placeholderId: string,
@@ -13356,6 +13575,66 @@ export class AppStore extends TypedBaseStore<IAppState> {
       placeholderId,
       bypassURL
     )
+  }
+
+  private uncheckDefaultExcludedFiles(repository: Repository) {
+    const { files } =
+      this.repositoryStateCache.get(repository).changesState.workingDirectory
+    const excludedFiles = files.filter(f =>
+      matchesExcludePatterns(f.path, this.defaultExcludePatterns)
+    )
+    if (excludedFiles.length === 0) {
+      return
+    }
+
+    const excludedIds = new Set(excludedFiles.map(f => f.id))
+    storeFileSelections(
+      repository,
+      excludedFiles.map(f => f.path),
+      false
+    )
+    this.repositoryStateCache.updateChangesState(repository, state => ({
+      workingDirectory: WorkingDirectoryStatus.fromFiles(
+        state.workingDirectory.files.map(f =>
+          excludedIds.has(f.id) ? f.withIncludeAll(false) : f
+        )
+      ),
+    }))
+  }
+
+  public _setDefaultExcludeEnabled(enabled: boolean, repository?: Repository) {
+    this.defaultExcludeEnabled = enabled
+    persistDefaultExcludeEnabled(enabled)
+
+    const targetRepo = repository ?? this.selectedRepository
+    if (
+      enabled &&
+      targetRepo !== null &&
+      !(targetRepo instanceof CloningRepository)
+    ) {
+      this.uncheckDefaultExcludedFiles(targetRepo)
+    }
+
+    this.emitUpdate()
+  }
+
+  public _setDefaultExcludePatterns(
+    patterns: ReadonlyArray<string>,
+    repository?: Repository
+  ) {
+    this.defaultExcludePatterns = patterns
+    persistDefaultExcludePatterns(patterns)
+
+    const targetRepo = repository ?? this.selectedRepository
+    if (
+      this.defaultExcludeEnabled &&
+      targetRepo !== null &&
+      !(targetRepo instanceof CloningRepository)
+    ) {
+      this.uncheckDefaultExcludedFiles(targetRepo)
+    }
+
+    this.emitUpdate()
   }
 
   public _toggleChangesFilterVisibility() {

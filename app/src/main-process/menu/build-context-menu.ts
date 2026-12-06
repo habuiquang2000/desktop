@@ -1,5 +1,6 @@
 import { ISerializableMenuItem } from '../../lib/menu-item'
 import { Menu, MenuItem } from 'electron'
+import { getMainMenuIcon } from './menu-icon'
 
 /**
  * Gets a value indicating whether or not two roles are considered
@@ -82,6 +83,7 @@ function buildRecursiveContextMenu(
       menu.append(
         new MenuItem({
           label: item.label,
+          icon: item.icon !== undefined ? getMainMenuIcon(item.icon) : undefined,
           type: item.type,
           checked: item.checked,
           enabled: item.enabled,

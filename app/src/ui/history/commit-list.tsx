@@ -8,9 +8,10 @@ import { arrayEquals } from '../../lib/equality'
 import { DragData, DragType } from '../../models/drag-drop'
 import classNames from 'classnames'
 import memoizeOne from 'memoize-one'
-import { IMenuItem, showContextualMenu } from '../../lib/menu-item'
+import { IMenuItem, showContextualMenu, getMenuIcon } from '../../lib/menu-item'
 import { getDotComAPIEndpoint } from '../../lib/api'
 import { writeClipboardText } from '../main-process-proxy'
+import * as octicons from '../octicons/octicons.generated'
 import { RowIndexPath } from '../lib/list/list-row-index-path'
 import { assertNever } from '../../lib/fatal-error'
 import { CommitDragElement } from '../drag-elements/commit-drag-element'
@@ -28,7 +29,6 @@ import { getAvatarUsersForCommit, IAvatarUser } from '../../models/avatar'
 import { formatDate } from '../../lib/format-date'
 import { Avatar } from '../lib/avatar'
 import { Octicon } from '../octicons'
-import * as octicons from '../octicons/octicons.generated'
 import {
   computeCommitGraph,
   getGraphWidth,
@@ -778,6 +778,7 @@ export class CommitList extends React.Component<
     if (canBeAmended) {
       items.push({
         label: __DARWIN__ ? 'Amend Commit…' : 'Amend commit…',
+        icon: getMenuIcon('pencil'),
         action: () => this.props.onAmendCommit?.(commit, isLocal),
       })
     }
@@ -785,6 +786,7 @@ export class CommitList extends React.Component<
     if (canBeUndone) {
       items.push({
         label: __DARWIN__ ? 'Undo Commit…' : 'Undo commit…',
+        icon: getMenuIcon('undo'),
         action: () => {
           if (this.props.onUndoCommit) {
             this.props.onUndoCommit(commit)
@@ -796,6 +798,7 @@ export class CommitList extends React.Component<
 
     items.push({
       label: __DARWIN__ ? 'Reset to Commit…' : 'Reset to commit…',
+      icon: getMenuIcon('history'),
       action: () => {
         if (this.props.onResetToCommit) {
           this.props.onResetToCommit(commit)
@@ -806,6 +809,7 @@ export class CommitList extends React.Component<
 
     items.push({
       label: __DARWIN__ ? 'Checkout Commit' : 'Checkout commit',
+      icon: getMenuIcon('gitBranch'),
       action: () => {
         this.props.onCheckoutCommit?.(commit)
       },
@@ -814,6 +818,7 @@ export class CommitList extends React.Component<
 
     items.push({
       label: __DARWIN__ ? 'Reorder Commit' : 'Reorder commit',
+      icon: getMenuIcon('grabber'),
       action: () => {
         this.props.onKeyboardReorder?.([commit])
       },
@@ -825,6 +830,7 @@ export class CommitList extends React.Component<
         label: __DARWIN__
           ? 'Revert Changes in Commit'
           : 'Revert changes in commit',
+        icon: getMenuIcon('arrowLeft'),
         action: () => {
           if (this.props.onRevertCommit) {
             this.props.onRevertCommit(commit)
@@ -837,6 +843,7 @@ export class CommitList extends React.Component<
         label: __DARWIN__
           ? 'Create Branch from Commit'
           : 'Create branch from commit',
+        icon: getMenuIcon('gitBranch'),
         action: () => {
           if (this.props.onCreateBranch) {
             this.props.onCreateBranch(commit)
@@ -845,6 +852,7 @@ export class CommitList extends React.Component<
       },
       {
         label: 'Create Tag…',
+        icon: getMenuIcon('tag'),
         action: () => this.props.onCreateTag?.(commit.sha),
         enabled: this.props.onCreateTag !== undefined,
       }
@@ -865,21 +873,25 @@ export class CommitList extends React.Component<
     items.push(
       {
         label: __DARWIN__ ? 'Cherry-pick Commit…' : 'Cherry-pick commit…',
+        icon: getMenuIcon('gitCommit'),
         action: () => this.props.onCherryPick?.(this.selectedCommits),
         enabled: this.canCherryPick(),
       },
       { type: 'separator' },
       {
         label: 'Copy SHA',
+        icon: getMenuIcon('copy'),
         action: () => writeClipboardText(commit.sha),
       },
       {
         label: __DARWIN__ ? darwinTagsLabel : windowTagsLabel,
+        icon: getMenuIcon('tag'),
         action: () => writeClipboardText(commit.tags.join(' ')),
         enabled: commit.tags.length > 0,
       },
       {
         label: viewOnGitHubLabel,
+        icon: getMenuIcon('markGithub'),
         action: () => this.props.onViewCommitOnGitHub?.(commit.sha),
         enabled: !isLocal && !!gitHubRepository,
       }

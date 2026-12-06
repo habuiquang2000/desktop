@@ -61,6 +61,43 @@
 
       .filter-options {
         margin: var(--spacing) 0;
+
+        .default-exclude-section {
+          margin-top: var(--spacing-half);
+          padding-top: var(--spacing-half);
+          border-top: var(--base-border);
+          text-align: left;
+
+          .default-exclude-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: var(--spacing-half);
+
+            .edit-excludes-button {
+              font-size: var(--font-size-sm);
+              flex-shrink: 0;
+            }
+          }
+
+          .default-exclude-editor {
+            margin-top: var(--spacing-half);
+
+            .default-exclude-textarea {
+              width: 100%;
+              font-family: var(--font-family-monospace);
+              font-size: var(--font-size-sm);
+              resize: vertical;
+            }
+
+            .default-exclude-editor-actions {
+              display: flex;
+              justify-content: flex-end;
+              gap: var(--spacing-half);
+              margin-top: var(--spacing-half);
+            }
+          }
+        }
       }
 
       .filter-options-footer {
@@ -92,68 +129,85 @@
         margin-bottom: var(--spacing-half);
         transition: all 0.3s ease-out;
 
-        input {
-          border-radius: 0 var(--border-radius) var(--border-radius) 0;
-        }
-
-        .filter-button {
-          border-radius: var(--border-radius) 0 0 var(--border-radius);
-          border-right: none;
-          font-weight: var(--font-weight-semibold);
-          color: var(--text-color);
-          justify-content: space-between;
-          display: inline-flex;
-          align-items: center;
-          padding-right: var(--spacing-half);
-          position: relative;
-
-          &.active {
-            span:first-child {
-              color: var(--box-selected-active-background-color);
-            }
-          }
-
-          .active-badge {
-            position: absolute;
-            right: 18px;
-            top: 4px;
-
-            .badge-bg {
-              padding: 1px;
-              border-radius: 50%;
-              background-color: var(--secondary-button-background);
-
-              .badge {
-                width: 5px;
-                height: 5px;
-                background-color: var(--box-selected-active-background-color);
-                border-radius: 50%;
-              }
-            }
-          }
-
-          &:hover {
-            color: var(--text-secondary-color);
-            background-color: inherit;
-
-            .badge-bg {
-              background-color: var(--secondary-button-background);
-            }
-          }
+        .filter-list-filter-field {
+          flex: 1;
         }
       }
 
       .checkbox-container {
         display: flex;
         align-items: center;
+        justify-content: space-between;
+        gap: var(--spacing-half);
 
         .spacer {
           flex-grow: 1;
+        }
+
+        .changes-list-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+          flex-shrink: 0;
+
+          .action-button,
+          .filter-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            height: 22px;
+            padding: 0 var(--spacing-half);
+            color: var(--text-secondary-color);
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: var(--border-radius);
+            position: relative;
+
+            &.active {
+              color: var(--box-selected-active-background-color);
+              background-color: var(--box-selected-background-color);
+            }
+
+            &:hover {
+              color: var(--text-color);
+              background-color: var(--box-selected-background-color);
+            }
+          }
+
+          .filter-button {
+            gap: 2px;
+
+            &.active {
+              span:first-child {
+                color: var(--box-selected-active-background-color);
+              }
+            }
+
+            .active-badge {
+              position: absolute;
+              right: 16px;
+              top: 2px;
+
+              .badge-bg {
+                padding: 1px;
+                border-radius: 50%;
+                background-color: var(--secondary-button-background);
+
+                .badge {
+                  width: 5px;
+                  height: 5px;
+                  background-color: var(--box-selected-active-background-color);
+                  border-radius: 50%;
+                }
+              }
+            }
+          }
         }
       }
 
       .changes-list-check-all {
         flex-grow: 1;
+        min-width: 0;
 
         input {
           margin-right: 7px;
@@ -327,6 +381,14 @@
   .clear-filters-button {
     min-width: 120px;
     margin-top: var(--spacing-half);
+    flex-shrink: 0;
+  }
+}
+
+.file.pre-merge-conflicted {
+  .pre-merge-conflict-icon {
+    color: var(--color-conflicted, #d29922);
+    margin-right: 4px;
     flex-shrink: 0;
   }
 }

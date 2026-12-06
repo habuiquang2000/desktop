@@ -13,6 +13,8 @@ import {
   setHotScriptId,
   discoverProjectScripts,
   CustomScriptRunner,
+  parseAnsiLine,
+  stripAnsi,
 } from '../../src/lib/custom-scripts'
 
 describe('Custom Scripts model, storage and runner', () => {
@@ -186,7 +188,10 @@ describe('Custom Scripts model, storage and runner', () => {
 
       let finishedState: any = null
       const disposable = runner.onExecutionChanged((_repoKey, state) => {
-        if (state && (state.status === 'success' || state.status === 'failed')) {
+        if (
+          state &&
+          (state.status === 'success' || state.status === 'failed')
+        ) {
           finishedState = state
         }
       })
@@ -250,7 +255,10 @@ describe('Custom Scripts model, storage and runner', () => {
           console.log('Failed bash test output:', finishedBashState?.output)
         }
 
-        assert.ok(finishedBashState, 'Bash script should have finished execution')
+        assert.ok(
+          finishedBashState,
+          'Bash script should have finished execution'
+        )
         assert.equal(finishedBashState.status, 'success')
         assert.equal(finishedBashState.exitCode, 0)
         assert.ok(
@@ -263,5 +271,35 @@ describe('Custom Scripts model, storage and runner', () => {
         await Fs.rm(tempDir, { recursive: true, force: true })
       }
     }
+  })
+})
+
+describe('ANSI parser for script output', () => {
+  it('parses standard, bright, dim, and reset SGR codes', () => {
+    const raw =
+      '\x1b[90m  ├─\x1b[39m \x1b[2m.output\\chrome-mv3\\\x1b[22m\x1b[34micon\\128.png\x1b[39m \x1b[2m4.78 kB\x1b[22m'
+    const { segments, endStyle } = parseAnsiLine(raw)
+
+    assert.equal(
+      segments.map(s => s.text).join(''),
+      '  ├─ .output\\chrome-mv3\\icon\\128.png 4.78 kB'
+    )
+    assert.equal(segments[0].style.fg, '#6e7681')
+    assert.equal(segments[2].style.dim, true)
+    assert.equal(segments[3].style.fg, '#58a6ff')
+    assert.equal(segments[3].style.dim, undefined)
+    assert.deepEqual(endStyle, {})
+  })
+
+  it('strips ANSI and non-SGR escape sequences cleanly', () => {
+    const raw = '\x1b[36mΣ Total size:\x1b[39m 375.12 kB\x1b[2K'
+    assert.equal(stripAnsi(raw), 'Σ Total size: 375.12 kB')
+  })
+
+  it('resolves carriage return overwrites on a line', () => {
+    const raw = 'Building 10%\rBuilding 50%\r\x1b[32m✔ Finished\x1b[39m'
+    const { segments } = parseAnsiLine(raw)
+    assert.equal(segments.map(s => s.text).join(''), '✔ Finished')
+    assert.equal(segments[0].style.fg, '#3fb950')
   })
 })

@@ -47,11 +47,24 @@ interface IDiffHeaderProps {
 
   /** Called when the user clicks or drags to pop out the diff */
   readonly onDetachDiff?: (screenX?: number, screenY?: number) => void
+
+  /** Whether this file can be viewed in the conflict source viewer */
+  readonly canViewConflictSource?: boolean
+
+  /** Whether the conflict source viewer is currently active */
+  readonly isConflictViewerMode?: boolean
+
+  /** Target branch name for pre-merge conflict preview (if any) */
+  readonly preMergeConflictTargetBranch?: string
+
+  /** Called when the user toggles the conflict source viewer */
+  readonly onToggleConflictViewer?: () => void
 }
 
 /** Displays information about a file */
 export class DiffHeader extends React.Component<IDiffHeaderProps, {}> {
   private toggleButtonRef = createObservableRef<HTMLButtonElement>()
+  private conflictToggleButtonRef = createObservableRef<HTMLButtonElement>()
 
   public render() {
     const status = this.props.status
@@ -65,6 +78,7 @@ export class DiffHeader extends React.Component<IDiffHeaderProps, {}> {
       >
         <PathLabel path={this.props.path} status={this.props.status} />
 
+        {this.renderConflictViewerControls()}
         {this.renderCodeEditorControls()}
         {this.renderDiffOptions()}
 
@@ -74,6 +88,50 @@ export class DiffHeader extends React.Component<IDiffHeaderProps, {}> {
           title={fileStatus}
         />
       </DraggablePanelBar>
+    )
+  }
+
+  private renderConflictViewerControls() {
+    if (
+      !this.props.canViewConflictSource ||
+      !this.props.onToggleConflictViewer
+    ) {
+      return null
+    }
+
+    const isConflictView = Boolean(this.props.isConflictViewerMode)
+    const targetBranch = this.props.preMergeConflictTargetBranch
+    const label = isConflictView
+      ? 'View Diff'
+      : targetBranch !== undefined
+      ? `View Conflicts (vs ${targetBranch})`
+      : 'View Conflicts'
+
+    return (
+      <div className="conflict-viewer-header-controls">
+        <button
+          type="button"
+          className={
+            isConflictView
+              ? 'conflict-viewer-toggle-button active'
+              : 'conflict-viewer-toggle-button'
+          }
+          aria-label={label}
+          aria-pressed={isConflictView}
+          onClick={this.props.onToggleConflictViewer}
+          ref={this.conflictToggleButtonRef}
+        >
+          <Tooltip
+            target={this.conflictToggleButtonRef}
+            direction={TooltipDirection.NORTH}
+            applyAriaDescribedBy={false}
+          >
+            {label}
+          </Tooltip>
+          <Octicon symbol={isConflictView ? octicons.diff : octicons.alert} />
+          <span>{isConflictView ? 'Diff' : 'Conflicts'}</span>
+        </button>
+      </div>
     )
   }
 
@@ -125,7 +183,8 @@ export class DiffHeader extends React.Component<IDiffHeaderProps, {}> {
   private renderDiffOptions() {
     if (
       this.props.diff?.kind === DiffType.Submodule ||
-      this.props.isCodeEditorMode
+      this.props.isCodeEditorMode ||
+      this.props.isConflictViewerMode
     ) {
       return null
     }

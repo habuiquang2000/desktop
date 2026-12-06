@@ -8,6 +8,8 @@ import { MenuLabelsEvent } from '../../models/menu-labels'
 import * as ipcWebContents from '../ipc-webcontents'
 import { mkdir } from 'fs/promises'
 import { buildTestMenu } from './build-test-menu'
+import { getMainMenuIcon } from './menu-icon'
+import { defaultMenuItemIcons } from '../../lib/menu-icon-symbols'
 
 const createPullRequestLabel = __DARWIN__
   ? 'Create Pull Request'
@@ -158,6 +160,7 @@ export function buildDefaultMenuTemplate({
       separator,
       {
         role: 'quit',
+        id: 'quit',
         label: 'E&xit',
         accelerator: exitAccelerator,
       }
@@ -169,13 +172,14 @@ export function buildDefaultMenuTemplate({
   template.push({
     label: __DARWIN__ ? 'Edit' : '&Edit',
     submenu: [
-      { role: 'undo', label: __DARWIN__ ? 'Undo' : '&Undo' },
-      { role: 'redo', label: __DARWIN__ ? 'Redo' : '&Redo' },
+      { role: 'undo', id: 'undo', label: __DARWIN__ ? 'Undo' : '&Undo' },
+      { role: 'redo', id: 'redo', label: __DARWIN__ ? 'Redo' : '&Redo' },
       separator,
-      { role: 'cut', label: __DARWIN__ ? 'Cut' : 'Cu&t' },
-      { role: 'copy', label: __DARWIN__ ? 'Copy' : '&Copy' },
-      { role: 'paste', label: __DARWIN__ ? 'Paste' : '&Paste' },
+      { role: 'cut', id: 'cut', label: __DARWIN__ ? 'Cut' : 'Cu&t' },
+      { role: 'copy', id: 'copy', label: __DARWIN__ ? 'Copy' : '&Copy' },
+      { role: 'paste', id: 'paste', label: __DARWIN__ ? 'Paste' : '&Paste' },
       {
+        id: 'select-all',
         label: __DARWIN__ ? 'Select All' : 'Select &all',
         accelerator: 'CmdOrCtrl+A',
         click: emit('select-all'),
@@ -249,21 +253,25 @@ export function buildDefaultMenuTemplate({
         click: emit('toggle-changes-filter'),
       },
       {
+        id: 'toggle-full-screen',
         label: __DARWIN__ ? 'Toggle Full Screen' : 'Toggle &full screen',
         role: 'togglefullscreen',
       },
       separator,
       {
+        id: 'reset-zoom',
         label: __DARWIN__ ? 'Reset Zoom' : 'Reset zoom',
         accelerator: 'CmdOrCtrl+0',
         click: zoom(ZoomDirection.Reset),
       },
       {
+        id: 'zoom-in',
         label: __DARWIN__ ? 'Zoom In' : 'Zoom in',
         accelerator: 'CmdOrCtrl+=',
         click: zoom(ZoomDirection.In),
       },
       {
+        id: 'zoom-out',
         label: __DARWIN__ ? 'Zoom Out' : 'Zoom out',
         accelerator: 'CmdOrCtrl+-',
         click: zoom(ZoomDirection.Out),
@@ -368,9 +376,7 @@ export function buildDefaultMenuTemplate({
         click: emit('open-in-shell'),
       },
       {
-        label: __DARWIN__
-          ? 'Quick Search Command…'
-          : '&Quick Search Command…',
+        label: __DARWIN__ ? 'Quick Search Command…' : '&Quick Search Command…',
         id: 'quick-search-command',
         accelerator: 'CmdOrCtrl+K',
         click: emit('quick-search-command'),
@@ -550,6 +556,7 @@ export function buildDefaultMenuTemplate({
   }
 
   const submitIssueItem: Electron.MenuItemConstructorOptions = {
+    id: 'report-issue',
     label: __DARWIN__ ? 'Report Issue…' : 'Report issue…',
     click() {
       shell
@@ -559,6 +566,7 @@ export function buildDefaultMenuTemplate({
   }
 
   const contactSupportItem: Electron.MenuItemConstructorOptions = {
+    id: 'contact-github-support',
     label: __DARWIN__ ? 'Contact GitHub Support…' : '&Contact GitHub support…',
     click() {
       shell
@@ -570,6 +578,7 @@ export function buildDefaultMenuTemplate({
   }
 
   const showUserGuides: Electron.MenuItemConstructorOptions = {
+    id: 'show-user-guides',
     label: 'Show User Guides',
     click() {
       shell
@@ -579,6 +588,7 @@ export function buildDefaultMenuTemplate({
   }
 
   const showKeyboardShortcuts: Electron.MenuItemConstructorOptions = {
+    id: 'show-keyboard-shortcuts',
     label: __DARWIN__ ? 'Show Keyboard Shortcuts' : 'Show keyboard shortcuts',
     click() {
       shell
@@ -596,6 +606,7 @@ export function buildDefaultMenuTemplate({
     : 'S&how logs in your File Manager'
 
   const showLogsItem: Electron.MenuItemConstructorOptions = {
+    id: 'show-logs',
     label: showLogsLabel,
     click() {
       const logPath = getLogDirectoryPath()
@@ -636,8 +647,26 @@ export function buildDefaultMenuTemplate({
   }
 
   ensureItemIds(template)
+  applyDefaultMenuIcons(template)
 
   return template
+}
+
+function applyDefaultMenuIcons(
+  template: ReadonlyArray<Electron.MenuItemConstructorOptions>
+) {
+  for (const item of template) {
+    if (item.icon === undefined && item.id !== undefined) {
+      const iconName = defaultMenuItemIcons[item.id]
+      if (iconName !== undefined) {
+        item.icon = getMainMenuIcon(iconName)
+      }
+    }
+
+    if (Array.isArray(item.submenu)) {
+      applyDefaultMenuIcons(item.submenu)
+    }
+  }
 }
 
 function getPushLabel(

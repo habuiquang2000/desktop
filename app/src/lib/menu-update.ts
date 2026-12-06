@@ -84,14 +84,14 @@ function isRepositoryHostedOnGitHub(
   repository: Repository | CloningRepository,
   remote?: IRemote | null
 ) {
-  if (
-    !repository ||
-    repository instanceof CloningRepository
-  ) {
+  if (!repository || repository instanceof CloningRepository) {
     return false
   }
 
-  if (repository.gitHubRepository && repository.gitHubRepository.htmlURL !== null) {
+  if (
+    repository.gitHubRepository &&
+    repository.gitHubRepository.htmlURL !== null
+  ) {
     return true
   }
 
@@ -269,7 +269,7 @@ function getRepositoryMenuBuilder(state: IAppState): MenuStateBuilder {
     'show-branches-list',
     'show-worktrees-list',
     'open-external-editor',
-      'open-with-external-editor',
+    'open-with-external-editor',
     'compare-to-branch',
     'toggle-changes-filter',
     'create-worktree',

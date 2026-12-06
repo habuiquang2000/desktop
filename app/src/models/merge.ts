@@ -38,3 +38,16 @@ export type MergeTreeResult =
   | MergeTreeError
   | MergeTreeUnsupported
   | MergeTreeLoading
+
+export type PreMergeConflictSource = 'committed' | 'working-directory'
+
+export interface IPreMergeConflictFile {
+  readonly path: string
+  readonly source: PreMergeConflictSource
+}
+
+export interface IPreMergeConflictsState {
+  readonly targetBranchName: string
+  readonly targetBranchSha: string
+  readonly conflictedFiles: ReadonlyMap<string, IPreMergeConflictFile>
+}

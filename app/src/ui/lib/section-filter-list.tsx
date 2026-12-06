@@ -155,6 +155,9 @@ interface ISectionFilterListProps<T extends IFilterListItem, GroupIdentifier> {
   /** Called to render content after the filter. */
   readonly renderPostFilter?: () => JSX.Element | null
 
+  /** Called to render content below the filter row and above the list. */
+  readonly renderPostFilterRow?: () => JSX.Element | null
+
   /** Called when there are no items to render.  */
   readonly renderNoItems?: () => JSX.Element | null
 
@@ -333,9 +336,15 @@ export class SectionFilterList<
 
         {this.renderFilterRow()}
 
+        {this.props.renderPostFilterRow?.()}
+
         <div className="filter-list-container">{this.renderContent()}</div>
       </div>
     )
+  }
+
+  public focusFilterTextBox = () => {
+    this.filterTextBox?.focus()
   }
 
   public selectNextItem(

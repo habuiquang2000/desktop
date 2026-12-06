@@ -248,14 +248,39 @@ export class CustomScriptRunner {
 
     this.processes.set(key, child)
 
-    const appendOutput = (text: string) => {
+    let lastLineComplete = true
+
+    const appendOutput = (text: string, forceNewLine = false) => {
       const current = this.executionStates.get(key)
-      if (!current) {
+      if (!current || text.length === 0) {
         return
       }
 
-      const rawLines = text.split(/\r?\n/)
-      let updatedOutput = [...current.output, ...rawLines]
+      const normalized = text.replace(/\r\n/g, '\n')
+      const endsWithNewline = normalized.endsWith('\n')
+      const parts = normalized.split('\n')
+      if (endsWithNewline) {
+        parts.pop()
+      }
+
+      let updatedOutput: string[]
+      if (
+        !forceNewLine &&
+        !lastLineComplete &&
+        current.output.length > 0 &&
+        parts.length > 0
+      ) {
+        updatedOutput = [...current.output]
+        updatedOutput[updatedOutput.length - 1] += parts[0]
+        if (parts.length > 1) {
+          updatedOutput.push(...parts.slice(1))
+        }
+      } else {
+        updatedOutput = [...current.output, ...parts]
+      }
+
+      lastLineComplete = forceNewLine ? true : endsWithNewline
+
       if (updatedOutput.length > MAX_OUTPUT_LINES) {
         updatedOutput = updatedOutput.slice(
           updatedOutput.length - MAX_OUTPUT_LINES
@@ -282,7 +307,7 @@ export class CustomScriptRunner {
     })
 
     child.on('error', err => {
-      appendOutput(`[antigravity] Process error: ${err.message}`)
+      appendOutput(`[antigravity] Process error: ${err.message}`, true)
     })
 
     child.on('close', code => {

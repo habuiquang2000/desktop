@@ -65,7 +65,8 @@
       color: var(--text-secondary-color);
     }
 
-    &.checked {
+    &.checked,
+    &.has-icon {
       .label {
         margin-left: 0;
       }
@@ -75,8 +76,11 @@
       // this I'm sure. But this gives us centered icons in whatever
       // space we have left in the space before the label.
       .icon {
+        flex-shrink: 0;
         flex-grow: 0;
-        margin: calc((var(--spacing-double) - 16) / 2) 0;
+        width: 16px;
+        height: 16px;
+        margin: 0 var(--spacing-half);
       }
     }
 

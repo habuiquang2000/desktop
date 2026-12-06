@@ -1,4 +1,6 @@
 import { assertNever } from '../lib/fatal-error'
+import { MenuIcon } from '../lib/menu-item'
+import { defaultMenuItemIcons } from '../lib/menu-icon-symbols'
 
 /** A type union of all possible types of menu items */
 export type MenuItem =
@@ -20,6 +22,7 @@ interface IBaseMenuItem {
   readonly enabled: boolean
   readonly visible: boolean
   readonly label: string
+  readonly icon?: MenuIcon
 }
 
 /**
@@ -199,6 +202,7 @@ function menuItemFromElectronMenuItem(menuItem: Electron.MenuItem): MenuItem {
   const checked = menuItem.checked
   const accelerator = getAccelerator(menuItem)
   const accessKey = getAccessKey(menuItem.label)
+  const icon = defaultMenuItemIcons[id]
 
   const type = parseMenuItem(menuItem.type)
 
@@ -213,6 +217,7 @@ function menuItemFromElectronMenuItem(menuItem: Electron.MenuItem): MenuItem {
         visible,
         accelerator,
         accessKey,
+        icon,
       }
     case 'separator':
       return { id, type: 'separator', visible }
@@ -226,6 +231,7 @@ function menuItemFromElectronMenuItem(menuItem: Electron.MenuItem): MenuItem {
         visible,
         menu,
         accessKey,
+        icon,
       }
     case 'checkbox':
       return {
@@ -237,6 +243,7 @@ function menuItemFromElectronMenuItem(menuItem: Electron.MenuItem): MenuItem {
         accelerator,
         checked,
         accessKey,
+        icon,
       }
     case 'radio':
       return {
@@ -248,6 +255,7 @@ function menuItemFromElectronMenuItem(menuItem: Electron.MenuItem): MenuItem {
         accelerator,
         checked,
         accessKey,
+        icon,
       }
     default:
       return assertNever(type, `Unknown menu item type ${type}`)

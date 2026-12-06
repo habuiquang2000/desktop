@@ -27,7 +27,12 @@ import {
 import { Account } from '../../models/account'
 import { Author, UnknownAuthor } from '../../models/author'
 import { Checkbox, CheckboxValue } from '../lib/checkbox'
-import { CommitOptions, IFileListFilterState } from '../../lib/app-state'
+import {
+  ChangesListSortMode,
+  CommitOptions,
+  IFileListFilterState,
+} from '../../lib/app-state'
+import { IPreMergeConflictsState } from '../../models/merge'
 import {
   isSafeFileExtension,
   DefaultEditorLabel,
@@ -78,10 +83,12 @@ import {
   getNoResultsMessage,
   hasActiveFilters,
   applyFilters,
+  sortFilesByCheckedMode,
 } from './filter-changes-logic'
 import { ChangesListFilterOptions } from './changes-list-filter-options'
 import { HookProgress } from '../../lib/git'
 import { formatNumber } from '../../lib/format-number'
+import { matchesExcludePatterns } from '../../lib/stores/helpers/default-exclude-storage'
 
 export interface IChangesListItem extends IFilterListItem {
   readonly id: string
@@ -117,6 +124,7 @@ interface IFilterChangesListProps {
    * When null it means that there are no conflicts.
    */
   readonly conflictState: ConflictState | null
+  readonly preMergeConflicts: IPreMergeConflictsState | null
   readonly rebaseConflictState: RebaseConflictState | null
   readonly selectedFileIDs: ReadonlyArray<string>
   readonly onFileSelectionChanged: (rows: ReadonlyArray<number>) => void
@@ -244,8 +252,17 @@ interface IFilterChangesListProps {
   /** The file list filter state containing all filter options */
   readonly fileListFilter: IFileListFilterState
 
+  /** The sort mode for the changes file list */
+  readonly fileListSortMode: ChangesListSortMode
+
   /** Whether or not to show the changes filter */
   readonly showChangesFilter: boolean
+
+  /** Whether default-excluded paths are hidden from the changes list */
+  readonly defaultExcludeEnabled: boolean
+
+  /** Path patterns excluded by default from the changes list */
+  readonly defaultExcludePatterns: ReadonlyArray<string>
 
   /**
    * Whether or not to skip blocking commit hooks when creating commits
@@ -380,12 +397,24 @@ export class FilterChangesList extends React.Component<
   public constructor(props: IFilterChangesListProps) {
     super(props)
 
-    const listItems = this.createListItems(props.workingDirectory.files)
+    const listItems = this.createListItems(
+      props.workingDirectory.files,
+      props.fileListSortMode
+    )
     const groups = [listItems]
+    const initialFilteredItems = listItems.items.filter(item =>
+      applyFilters(
+        item,
+        props.showChangesFilter,
+        props.fileListFilter,
+        props.defaultExcludeEnabled,
+        props.defaultExcludePatterns
+      )
+    )
 
     this.state = {
       filteredItems: new Map<string, IChangesListItem>(
-        listItems.items.map(i => [i.id, i])
+        initialFilteredItems.map(i => [i.id, i])
       ),
       selectedItems: getSelectedItemsFromProps(props),
       focusedRow: null,
@@ -401,19 +430,27 @@ export class FilterChangesList extends React.Component<
       !arrayEquals(
         nextProps.workingDirectory.files,
         this.props.workingDirectory.files
-      )
+      ) ||
+      nextProps.fileListSortMode !== this.props.fileListSortMode
     ) {
       this.setState({
         selectedItems: getSelectedItemsFromProps(nextProps),
-        groups: [this.createListItems(nextProps.workingDirectory.files)],
+        groups: [
+          this.createListItems(
+            nextProps.workingDirectory.files,
+            nextProps.fileListSortMode
+          ),
+        ],
       })
     }
   }
 
   private createListItems(
-    files: ReadonlyArray<WorkingDirectoryFileChange>
+    files: ReadonlyArray<WorkingDirectoryFileChange>,
+    sortMode: ChangesListSortMode
   ): IFilterListGroup<IChangesListItem> {
-    const items = files.map(file => ({
+    const sortedFiles = sortFilesByCheckedMode(files, sortMode)
+    const items = sortedFiles.map(file => ({
       text: [file.path],
       id: file.id,
       change: file,
@@ -491,6 +528,9 @@ export class FilterChangesList extends React.Component<
       ? 'Only changes that have been committed within the submodule will be added to this repository. You need to commit any other modified or untracked changes in the submodule before including them in this repository.'
       : undefined
 
+    const preMergeConflict =
+      this.props.preMergeConflicts?.conflictedFiles.get(file.path) ?? null
+
     return (
       <ChangedFile
         file={file}
@@ -502,6 +542,10 @@ export class FilterChangesList extends React.Component<
         checkboxTooltip={checkboxTooltip}
         focused={this.state.focusedRow === changeListItem.id}
         matches={matches}
+        isPreMergeConflicted={preMergeConflict !== null}
+        preMergeConflictTargetBranch={
+          this.props.preMergeConflicts?.targetBranchName
+        }
       />
     )
   }
@@ -1369,11 +1413,78 @@ export class FilterChangesList extends React.Component<
     )
   }
 
+  private onToggleDefaultExclude = () => {
+    this.props.dispatcher.setDefaultExcludeEnabled(
+      !this.props.defaultExcludeEnabled,
+      this.props.repository
+    )
+  }
+
+  private onUpdateDefaultExcludePatterns = (
+    patterns: ReadonlyArray<string>
+  ) => {
+    this.props.dispatcher.setDefaultExcludePatterns(
+      patterns,
+      this.props.repository
+    )
+  }
+
+  private onToggleCheckedFilter = () => {
+    const nextValue = !this.props.fileListFilter.isIncludedInCommit
+    if (nextValue && this.props.fileListFilter.isExcludedFromCommit) {
+      this.props.dispatcher.setFilterExcludedFiles(this.props.repository, false)
+    }
+    this.onFilterToIncludedInCommit()
+  }
+
+  private onCycleSortMode = () => {
+    const nextSortMode: ChangesListSortMode =
+      this.props.fileListSortMode === 'default'
+        ? 'checkedFirst'
+        : this.props.fileListSortMode === 'checkedFirst'
+        ? 'uncheckedFirst'
+        : 'default'
+    this.props.dispatcher.setChangesListSortMode(
+      this.props.repository,
+      nextSortMode
+    )
+  }
+
+  private getSortButtonLabel = (): string => {
+    switch (this.props.fileListSortMode) {
+      case 'checkedFirst':
+        return 'Sorted: Checked first (click for unchecked first)'
+      case 'uncheckedFirst':
+        return 'Sorted: Unchecked first (click for default order)'
+      case 'default':
+      default:
+        return 'Sort by checked status'
+    }
+  }
+
   private renderCheckBoxRow = () => {
-    const { workingDirectory, rebaseConflictState } = this.props
+    const {
+      workingDirectory,
+      rebaseConflictState,
+      fileListFilter,
+      fileListSortMode,
+      showChangesFilter,
+      defaultExcludeEnabled,
+      defaultExcludePatterns,
+    } = this.props
     const { files } = workingDirectory
 
+    const activeFiles =
+      showChangesFilter && defaultExcludeEnabled
+        ? files.filter(
+            f => !matchesExcludePatterns(f.path, defaultExcludePatterns)
+          )
+        : files
+
     const visibleFiles = this.state.filteredItems.size
+    const checkedFilesCount = activeFiles.filter(
+      f => f.selection.getSelectionType() !== DiffSelectionType.None
+    ).length
 
     const includeAllValue = this.getCheckAllValue(
       workingDirectory,
@@ -1382,14 +1493,26 @@ export class FilterChangesList extends React.Component<
     )
 
     const disableAllCheckbox =
-      files.length === 0 ||
+      activeFiles.length === 0 ||
       this.isSelectionDisabled ||
       rebaseConflictState !== null
 
-    const checkAllLabel = `${
-      visibleFiles !== files.length ? `${formatNumber(visibleFiles)} of ` : ''
-    }
-    ${formatNumber(files.length)} changed file${plural(files.length)}`
+    const pluralSuffix = plural(activeFiles.length)
+    const checkAllLabel =
+      visibleFiles !== activeFiles.length
+        ? `${formatNumber(visibleFiles)} of ${formatNumber(
+            activeFiles.length
+          )} changed file${pluralSuffix} (${formatNumber(
+            checkedFilesCount
+          )} checked)`
+        : `${formatNumber(checkedFilesCount)} / ${formatNumber(
+            activeFiles.length
+          )} changed file${pluralSuffix}`
+
+    const sortButtonLabel = this.getSortButtonLabel()
+    const checkedFilterLabel = fileListFilter.isIncludedInCommit
+      ? 'Showing checked files only (click to show all)'
+      : 'Filter to checked files'
 
     return (
       <div className="checkbox-container">
@@ -1402,6 +1525,55 @@ export class FilterChangesList extends React.Component<
           className="changes-list-check-all"
           label={checkAllLabel}
         />
+        <div className="changes-list-actions">
+          {showChangesFilter && (
+            <Button
+              className={classNames('action-button', {
+                active: fileListFilter.isIncludedInCommit,
+              })}
+              onClick={this.onToggleCheckedFilter}
+              tooltip={checkedFilterLabel}
+              ariaLabel={checkedFilterLabel}
+            >
+              <Octicon symbol={octicons.checklist} />
+            </Button>
+          )}
+          <Button
+            className={classNames('action-button', {
+              active: fileListSortMode !== 'default',
+            })}
+            onClick={this.onCycleSortMode}
+            tooltip={sortButtonLabel}
+            ariaLabel={sortButtonLabel}
+          >
+            <Octicon
+              symbol={
+                fileListSortMode === 'uncheckedFirst'
+                  ? octicons.sortAsc
+                  : octicons.sortDesc
+              }
+            />
+          </Button>
+          {showChangesFilter && (
+            <ChangesListFilterOptions
+              fileListFilter={fileListFilter}
+              filteredItems={this.state.filteredItems}
+              defaultExcludeEnabled={this.props.defaultExcludeEnabled}
+              defaultExcludePatterns={this.props.defaultExcludePatterns}
+              onToggleDefaultExclude={this.onToggleDefaultExclude}
+              onUpdateDefaultExcludePatterns={
+                this.onUpdateDefaultExcludePatterns
+              }
+              onFilterToIncludedInCommit={this.onFilterToIncludedInCommit}
+              onFilterExcludedFiles={this.onFilterExcludedFiles}
+              onFilterDeletedFiles={this.onFilterDeletedFiles}
+              onFilterModifiedFiles={this.onFilterModifiedFiles}
+              onFilterNewFiles={this.onFilterNewFiles}
+              onClearAllFilters={this.onClearAllFilters}
+              workingDirectory={workingDirectory}
+            />
+          )}
+        </div>
       </div>
     )
   }
@@ -1413,19 +1585,6 @@ export class FilterChangesList extends React.Component<
 
     return (
       <div className="filter-box-container">
-        <span>
-          <ChangesListFilterOptions
-            fileListFilter={this.props.fileListFilter}
-            filteredItems={this.state.filteredItems}
-            onFilterToIncludedInCommit={this.onFilterToIncludedInCommit}
-            onFilterExcludedFiles={this.onFilterExcludedFiles}
-            onFilterDeletedFiles={this.onFilterDeletedFiles}
-            onFilterModifiedFiles={this.onFilterModifiedFiles}
-            onFilterNewFiles={this.onFilterNewFiles}
-            onClearAllFilters={this.onClearAllFilters}
-            workingDirectory={this.props.workingDirectory}
-          />
-        </span>
         <TextBox
           ref={this.onTextBoxRef}
           displayClearButton={true}
@@ -1443,7 +1602,9 @@ export class FilterChangesList extends React.Component<
     return applyFilters(
       item,
       this.props.showChangesFilter,
-      this.props.fileListFilter
+      this.props.fileListFilter,
+      this.props.defaultExcludeEnabled,
+      this.props.defaultExcludePatterns
     )
   }
 
@@ -1482,6 +1643,7 @@ export class FilterChangesList extends React.Component<
             onSelectionChanged={this.onFileSelectionChanged}
             groups={this.state.groups}
             filterMethod={
+              this.props.defaultExcludeEnabled ||
               this.props.fileListFilter.isIncludedInCommit ||
               this.props.fileListFilter.isNewFile ||
               this.props.fileListFilter.isModifiedFile ||
@@ -1495,6 +1657,11 @@ export class FilterChangesList extends React.Component<
               isCommitting: isCommitting,
               focusedRow: this.state.focusedRow,
               showChangesFilter: this.props.showChangesFilter,
+              defaultExcludeEnabled: this.props.defaultExcludeEnabled,
+              defaultExcludePatterns: this.props.defaultExcludePatterns,
+              fileListSortMode: this.props.fileListSortMode,
+              filterIncludedInCommit:
+                this.props.fileListFilter.isIncludedInCommit,
               filterNewFiles: this.props.fileListFilter.isNewFile,
               filterModifiedFiles: this.props.fileListFilter.isModifiedFile,
               filterDeletedFiles: this.props.fileListFilter.isDeletedFile,

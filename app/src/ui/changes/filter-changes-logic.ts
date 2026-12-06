@@ -1,4 +1,7 @@
-import { IFileListFilterState } from '../../lib/app-state'
+import { ChangesListSortMode, IFileListFilterState } from '../../lib/app-state'
+import { matchesExcludePatterns } from '../../lib/stores/helpers/default-exclude-storage'
+import { DiffSelectionType } from '../../models/diff'
+import { WorkingDirectoryFileChange } from '../../models/status'
 import { IChangesListItem } from './filter-changes-list'
 import memoizeOne from 'memoize-one'
 
@@ -156,12 +159,48 @@ export const applyFilters = memoizeOne(
   (
     item: IChangesListItem,
     showChangesFilter: boolean,
-    filters: IFileListFilterState
+    filters: IFileListFilterState,
+    defaultExcludeEnabled: boolean = false,
+    defaultExcludePatterns: ReadonlyArray<string> = []
   ) => {
     if (!showChangesFilter) {
       return true
     }
 
+    if (
+      defaultExcludeEnabled &&
+      matchesExcludePatterns(item.change.path, defaultExcludePatterns)
+    ) {
+      return false
+    }
+
     return applyFilterOptions(item, filters)
   }
 )
+
+/**
+ * Sort working directory files by checked status while preserving relative order.
+ */
+export function sortFilesByCheckedMode(
+  files: ReadonlyArray<WorkingDirectoryFileChange>,
+  sortMode: ChangesListSortMode
+): ReadonlyArray<WorkingDirectoryFileChange> {
+  if (sortMode === 'default') {
+    return files
+  }
+
+  const checked: WorkingDirectoryFileChange[] = []
+  const unchecked: WorkingDirectoryFileChange[] = []
+
+  for (const file of files) {
+    if (file.selection.getSelectionType() !== DiffSelectionType.None) {
+      checked.push(file)
+    } else {
+      unchecked.push(file)
+    }
+  }
+
+  return sortMode === 'checkedFirst'
+    ? [...checked, ...unchecked]
+    : [...unchecked, ...checked]
+}

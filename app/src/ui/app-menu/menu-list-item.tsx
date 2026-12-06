@@ -6,6 +6,7 @@ import * as octicons from '../octicons/octicons.generated'
 import { MenuItem } from '../../models/app-menu'
 import { AccessText } from '../lib/access-text'
 import { getPlatformSpecificNameOrSymbolForModifier } from '../../lib/menu-item'
+import { menuIconSymbols } from '../../lib/menu-icon-symbols'
 
 interface IMenuListItemProps {
   readonly item: MenuItem
@@ -98,6 +99,8 @@ export class MenuListItem extends React.Component<IMenuListItemProps, {}> {
       return <Octicon className="icon" symbol={octicons.check} />
     } else if (item.type === 'radio' && item.checked) {
       return <Octicon className="icon" symbol={octicons.dotFill} />
+    } else if (item.type !== 'separator' && item.icon !== undefined) {
+      return <Octicon className="icon" symbol={menuIconSymbols[item.icon]} />
     }
 
     return null
@@ -167,11 +170,14 @@ export class MenuListItem extends React.Component<IMenuListItemProps, {}> {
 
     const { type } = item
 
+    const icon = this.getIcon(item)
+
     const className = classNames('menu-item', {
       disabled: !item.enabled,
       checkbox: type === 'checkbox',
       radio: type === 'radio',
       checked: (type === 'checkbox' || type === 'radio') && item.checked,
+      'has-icon': icon !== null,
       selected: this.props.selected,
     })
 
@@ -201,7 +207,7 @@ export class MenuListItem extends React.Component<IMenuListItemProps, {}> {
         tabIndex={-1}
         aria-checked={ariaChecked}
       >
-        {this.getIcon(item)}
+        {icon}
         <div className="label">{this.renderLabel()}</div>
         {accelerator}
         {arrow}

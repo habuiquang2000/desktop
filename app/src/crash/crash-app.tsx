@@ -207,10 +207,7 @@ export class CrashApp extends React.Component<CrashAppProps, ICrashAppState> {
   public render() {
     return (
       <div id="crash-app">
-        <TitleBar
-          titleBarStyle="light"
-          windowState={this.state.windowState}
-        />
+        <TitleBar titleBarStyle="light" windowState={this.state.windowState} />
         <main>
           {this.renderTitle()}
           {this.renderDescription()}

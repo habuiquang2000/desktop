@@ -23,20 +23,23 @@ describe('RelativeTime', () => {
   })
 
   it('renders recent relative text without a tooltip wrapper when disabled', () => {
-    render(<RelativeTime date={new Date(now - 30 * 1000)} tooltip={false} />)
+    const then = new Date(now - 30 * 1000)
+    render(<RelativeTime date={then} tooltip={false} />)
 
-    const text = screen.getByText('just now')
+    const label = `${formatDate(then)} (just now)`
+    const text = screen.getByText(label)
 
     assert.equal(text.tagName, 'SPAN')
-    assert.equal(text.textContent, 'just now')
+    assert.equal(text.textContent, label)
   })
 
   it('renders recent relative text with the default tooltip-enabled path', () => {
-    render(<RelativeTime date={new Date(now - 30 * 1000)} />)
+    const then = new Date(now - 30 * 1000)
+    render(<RelativeTime date={then} />)
 
-    const text = screen.getByText('just now')
+    const text = screen.getByText(`${formatDate(then)} (just now)`)
 
-    assert.equal(text.textContent, 'just now')
+    assert.equal(text.textContent, `${formatDate(then)} (just now)`)
   })
 
   it('updates its rendered text when the date prop changes', () => {
@@ -44,23 +47,30 @@ describe('RelativeTime', () => {
       <RelativeTime date={new Date(now - 2 * 60 * 1000)} tooltip={false} />
     )
 
-    assert.equal(screen.getByText('2 minutes ago').textContent, '2 minutes ago')
+    const then = new Date(now - 2 * 60 * 1000)
+    const initialLabel = `${formatDate(then)} (2 minutes ago)`
+    assert.equal(screen.getByText(initialLabel).textContent, initialLabel)
 
-    view.rerender(
-      <RelativeTime date={new Date(now - 2 * 60 * 60 * 1000)} tooltip={false} />
-    )
+    const later = new Date(now - 2 * 60 * 60 * 1000)
+    view.rerender(<RelativeTime date={later} tooltip={false} />)
 
-    assert.equal(screen.getByText('2 hours ago').textContent, '2 hours ago')
+    const updatedLabel = `${formatDate(later)} (2 hours ago)`
+    assert.equal(screen.getByText(updatedLabel).textContent, updatedLabel)
   })
 
   it('refreshes once the scheduled timeout elapses', () => {
-    render(<RelativeTime date={new Date(now - 44 * 1000)} tooltip={false} />)
+    const then = new Date(now - 44 * 1000)
+    render(<RelativeTime date={then} tooltip={false} />)
 
-    assert.equal(screen.getByText('just now').textContent, 'just now')
+    assert.equal(
+      screen.getByText(`${formatDate(then)} (just now)`).textContent,
+      `${formatDate(then)} (just now)`
+    )
 
     advanceTimersBy(16 * 1000)
 
-    assert.equal(screen.getByText('1 minute ago').textContent, '1 minute ago')
+    const updatedLabel = `${formatDate(then)} (1 minute ago)`
+    assert.equal(screen.getByText(updatedLabel).textContent, updatedLabel)
   })
 
   it('renders an absolute date for older timestamps when onlyRelative is false', () => {
@@ -68,8 +78,12 @@ describe('RelativeTime', () => {
 
     render(<RelativeTime date={then} onlyRelative={false} tooltip={false} />)
 
-    const absoluteDate = formatDate(then, { date: true, time: false })
+    const absoluteDate = formatDate(then)
+    const label = `${absoluteDate} (${formatDate(then, {
+      date: true,
+      time: false,
+    })})`
 
-    assert.equal(screen.getByText(absoluteDate).textContent, absoluteDate)
+    assert.equal(screen.getByText(label).textContent, label)
   })
 })

@@ -2,6 +2,7 @@ import * as React from 'react'
 
 import { PathLabel } from '../lib/path-label'
 import { Octicon, iconForStatus } from '../octicons'
+import * as octicons from '../octicons/octicons.generated'
 import { Checkbox, CheckboxValue } from '../lib/checkbox'
 import { mapStatus } from '../../lib/status'
 import { WorkingDirectoryFileChange } from '../../models/status'
@@ -19,6 +20,10 @@ interface IChangedFileProps {
   readonly focused: boolean
   /** The characters in the file path to highlight */
   readonly matches?: IMatches
+  /** Whether this file has a pre-merge conflict with the target branch */
+  readonly isPreMergeConflicted?: boolean
+  /** The target branch name this file conflicts with */
+  readonly preMergeConflictTargetBranch?: string
   readonly onIncludeChanged: (
     file: WorkingDirectoryFileChange,
     include: boolean
@@ -53,6 +58,8 @@ export class ChangedFile extends React.Component<IChangedFileProps, {}> {
       checkboxTooltip,
       focused,
       matches,
+      isPreMergeConflicted,
+      preMergeConflictTargetBranch,
     } = this.props
     const { status, path } = file
     const fileStatus = mapStatus(status)
@@ -60,6 +67,7 @@ export class ChangedFile extends React.Component<IChangedFileProps, {}> {
     const listItemPadding = 10 * 2
     const checkboxWidth = 20
     const statusWidth = 16
+    const conflictIconWidth = isPreMergeConflicted ? 20 : 0
     const filePadding = 5
 
     const availablePathWidth =
@@ -67,7 +75,8 @@ export class ChangedFile extends React.Component<IChangedFileProps, {}> {
       listItemPadding -
       checkboxWidth -
       filePadding -
-      statusWidth
+      statusWidth -
+      conflictIconWidth
 
     const includedText =
       this.props.include === true
@@ -76,12 +85,19 @@ export class ChangedFile extends React.Component<IChangedFileProps, {}> {
         ? 'partially included'
         : 'not included'
 
+    const conflictTooltip =
+      preMergeConflictTargetBranch !== undefined
+        ? `Conflicts with ${preMergeConflictTargetBranch}`
+        : 'Conflicts with target branch'
+
     const pathScreenReaderMessage = `${path} ${mapStatus(
       status
-    )} ${includedText}`
+    )} ${includedText}${isPreMergeConflicted ? `, ${conflictTooltip}` : ''}`
 
     return (
-      <div className="file">
+      <div
+        className={isPreMergeConflicted ? 'file pre-merge-conflicted' : 'file'}
+      >
         <TooltippedContent
           tooltip={checkboxTooltip}
           direction={TooltipDirection.EAST}
@@ -107,6 +123,19 @@ export class ChangedFile extends React.Component<IChangedFileProps, {}> {
         />
 
         <AriaLiveContainer message={pathScreenReaderMessage} />
+        {isPreMergeConflicted && (
+          <TooltippedContent
+            ancestorFocused={focused}
+            openOnFocus={true}
+            tooltip={conflictTooltip}
+            direction={TooltipDirection.EAST}
+          >
+            <Octicon
+              symbol={octicons.alert}
+              className="pre-merge-conflict-icon"
+            />
+          </TooltippedContent>
+        )}
         <TooltippedContent
           ancestorFocused={focused}
           openOnFocus={true}

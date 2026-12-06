@@ -30,7 +30,7 @@ import {
   PullRequestSuggestedNextAction,
 } from '../models/pull-request'
 import { Author } from '../models/author'
-import { MergeTreeResult } from '../models/merge'
+import { IPreMergeConflictsState, MergeTreeResult } from '../models/merge'
 import { ICommitMessage } from '../models/commit-message'
 import { CommitMode } from '../models/commit-mode'
 import { AssistedCommitRunState } from '../models/assisted-commit-run'
@@ -317,6 +317,9 @@ export interface IAppState {
   /** The current repository filter text. */
   readonly repositoryFilterText: string
 
+  /** Recent search queries used in the repository filter. */
+  readonly repositorySearchHistory: ReadonlyArray<string>
+
   /** The currently selected tab for Clone Repository. */
   readonly selectedCloneRepositoryTab: CloneRepositoryTab
 
@@ -438,6 +441,12 @@ export interface IAppState {
 
   /** Whether the changes filter is shown */
   readonly showChangesFilter: boolean
+
+  /** Whether default-excluded paths are hidden from the changes list and kept unchecked */
+  readonly defaultExcludeEnabled: boolean
+
+  /** List of path patterns excluded by default from the changes list */
+  readonly defaultExcludePatterns: ReadonlyArray<string>
 
   /** Account-scoped Copilot model selections. */
   readonly selectedCopilotModelsByAccount: CopilotModelSelectionsByAccount
@@ -904,7 +913,21 @@ export interface IChangesState {
 
   /** The file list filter state containing all filter options */
   readonly fileListFilter: IFileListFilterState
+
+  /** The sort mode for the changes file list */
+  readonly fileListSortMode: ChangesListSortMode
+
+  /**
+   * Pre-merge conflicts detected by comparing the current branch and working
+   * directory against the repository's target/base branch.
+   */
+  readonly preMergeConflicts: IPreMergeConflictsState | null
 }
+
+/**
+ * Sort mode for the changes file list
+ */
+export type ChangesListSortMode = 'default' | 'checkedFirst' | 'uncheckedFirst'
 
 /**
  * State interface for file list filtering options

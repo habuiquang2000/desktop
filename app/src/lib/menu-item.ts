@@ -4,6 +4,9 @@ export interface IMenuItem {
   /** The user-facing label. */
   readonly label?: string
 
+  /** Octicon symbol name displayed beside the menu item. */
+  readonly icon?: MenuIcon
+
   /** The action to invoke when the user selects the item. */
   readonly action?: () => void
 
@@ -28,6 +31,66 @@ export interface IMenuItem {
    * Submenu that will appear when hovering this menu item.
    */
   readonly submenu?: ReadonlyArray<this>
+}
+
+const menuIcons = {
+  archive: 'archive',
+  arrowLeft: 'arrowLeft',
+  book: 'book',
+  bug: 'bug',
+  checklist: 'checklist',
+  comment: 'comment',
+  commentDiscussion: 'commentDiscussion',
+  copy: 'copy',
+  deviceDesktop: 'deviceDesktop',
+  diff: 'diff',
+  diffRemoved: 'diffRemoved',
+  eye: 'eye',
+  fileCode: 'fileCode',
+  fileDirectory: 'fileDirectory',
+  gear: 'gear',
+  gitBranch: 'gitBranch',
+  gitCommit: 'gitCommit',
+  gitCompare: 'gitCompare',
+  gitMerge: 'gitMerge',
+  gitPullRequest: 'gitPullRequest',
+  grabber: 'grabber',
+  history: 'history',
+  info: 'info',
+  issueOpened: 'issueOpened',
+  listUnordered: 'listUnordered',
+  markGithub: 'markGithub',
+  mirror: 'mirror',
+  paste: 'paste',
+  pencil: 'pencil',
+  person: 'person',
+  plus: 'plus',
+  question: 'question',
+  redo: 'redo',
+  repo: 'repo',
+  repoClone: 'repoClone',
+  repoPull: 'repoPull',
+  repoPush: 'repoPush',
+  screenFull: 'screenFull',
+  screenNormal: 'screenNormal',
+  search: 'search',
+  sidebarCollapse: 'sidebarCollapse',
+  sidebarExpand: 'sidebarExpand',
+  signOut: 'signOut',
+  sync: 'sync',
+  tag: 'tag',
+  terminal: 'terminal',
+  trash: 'trash',
+  undo: 'undo',
+  zoomIn: 'zoomIn',
+  zoomOut: 'zoomOut',
+} as const
+
+export type MenuIcon = keyof typeof menuIcons
+
+/** Return the icon symbol used by an application menu item. */
+export function getMenuIcon(icon: MenuIcon) {
+  return menuIcons[icon]
 }
 
 /**

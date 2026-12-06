@@ -21,6 +21,11 @@ import { ManualConflictResolution } from '../../../models/manual-conflict-resolu
 import { assertNever } from '../../fatal-error'
 import { Repository } from '../../../models/repository'
 import { getRememberedFileSelections } from '../helpers/file-selection-storage'
+import {
+  getDefaultExcludeEnabled,
+  getDefaultExcludePatterns,
+  matchesExcludePatterns,
+} from '../helpers/default-exclude-storage'
 
 /**
  * Internal shape of the return value from this response because the compiler
@@ -45,11 +50,22 @@ export function updateChangedFiles(
   const rememberedSelections = repository
     ? getRememberedFileSelections(repository)
     : undefined
+  const defaultExcludeEnabled = getDefaultExcludeEnabled()
+  const defaultExcludePatterns = defaultExcludeEnabled
+    ? getDefaultExcludePatterns()
+    : []
 
   // Attempt to preserve the selection state for each file in the new
   // working directory state by looking at the current files
   const mergedFiles = status.workingDirectory.files
     .map(file => {
+      if (
+        defaultExcludeEnabled &&
+        matchesExcludePatterns(file.path, defaultExcludePatterns)
+      ) {
+        return file.withIncludeAll(false)
+      }
+
       const existingFile = filesByID.get(file.id)
       if (existingFile) {
         if (clearPartialState) {

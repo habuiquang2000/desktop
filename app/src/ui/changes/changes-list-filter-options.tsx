@@ -17,11 +17,25 @@ import { Button } from '../lib/button'
 import classNames from 'classnames'
 import { IChangesListItem } from './filter-changes-list'
 import { WorkingDirectoryStatus } from '../../models/status'
+import { TextArea } from '../lib/text-area'
+import { LinkButton } from '../lib/link-button'
+import {
+  DefaultExcludePatterns,
+  formatExcludePatternsText,
+  matchesExcludePatterns,
+  parseExcludePatternsText,
+} from '../../lib/stores/helpers/default-exclude-storage'
 
 interface IChangesListFilterOptionsProps {
   readonly fileListFilter: IFileListFilterState
   readonly filteredItems: Map<string, IChangesListItem>
   readonly workingDirectory: WorkingDirectoryStatus
+  readonly defaultExcludeEnabled: boolean
+  readonly defaultExcludePatterns: ReadonlyArray<string>
+  readonly onToggleDefaultExclude: () => void
+  readonly onUpdateDefaultExcludePatterns: (
+    patterns: ReadonlyArray<string>
+  ) => void
   readonly onFilterToIncludedInCommit: () => void
   readonly onFilterExcludedFiles: () => void
   readonly onFilterDeletedFiles: () => void
@@ -32,6 +46,8 @@ interface IChangesListFilterOptionsProps {
 
 interface IChangesListFilterOptionsState {
   readonly isFilterOptionsOpen: boolean
+  readonly isEditingDefaultExcludes: boolean
+  readonly defaultExcludesDraft: string
 }
 
 /**
@@ -84,16 +100,60 @@ export class ChangesListFilterOptions extends React.Component<
 
   private filterOptionsButtonRef: HTMLButtonElement | null = null
 
+  private getDefaultExcludedFilesCount = memoizeOne(
+    (wd: WorkingDirectoryStatus, patterns: ReadonlyArray<string>): number => {
+      return wd.files.filter(file =>
+        matchesExcludePatterns(file.path, patterns)
+      ).length
+    }
+  )
+
   public constructor(props: IChangesListFilterOptionsProps) {
     super(props)
 
     this.state = {
       isFilterOptionsOpen: false,
+      isEditingDefaultExcludes: false,
+      defaultExcludesDraft: formatExcludePatternsText(
+        props.defaultExcludePatterns
+      ),
     }
   }
 
   private closeFilterOptions = () => {
-    this.setState({ isFilterOptionsOpen: false })
+    this.setState({
+      isFilterOptionsOpen: false,
+      isEditingDefaultExcludes: false,
+    })
+  }
+
+  private onToggleEditDefaultExcludes = () => {
+    this.setState(prevState => ({
+      isEditingDefaultExcludes: !prevState.isEditingDefaultExcludes,
+      defaultExcludesDraft: formatExcludePatternsText(
+        this.props.defaultExcludePatterns
+      ),
+    }))
+  }
+
+  private onDefaultExcludesDraftChanged = (value: string) => {
+    this.setState({ defaultExcludesDraft: value })
+  }
+
+  private onSaveDefaultExcludes = () => {
+    const patterns = parseExcludePatternsText(this.state.defaultExcludesDraft)
+    this.props.onUpdateDefaultExcludePatterns(patterns)
+    this.setState({
+      isEditingDefaultExcludes: false,
+      defaultExcludesDraft: formatExcludePatternsText(patterns),
+    })
+  }
+
+  private onResetDefaultExcludes = () => {
+    this.props.onUpdateDefaultExcludePatterns(DefaultExcludePatterns)
+    this.setState({
+      defaultExcludesDraft: formatExcludePatternsText(DefaultExcludePatterns),
+    })
   }
 
   private onFilterToIncludedInCommit = () => {
@@ -146,6 +206,11 @@ export class ChangesListFilterOptions extends React.Component<
     } = this.getFilterCounts(
       this.props.workingDirectory,
       this.props.filteredItems
+    )
+
+    const defaultExcludedFilesCount = this.getDefaultExcludedFilesCount(
+      this.props.workingDirectory,
+      this.props.defaultExcludePatterns
     )
 
     return (
@@ -214,6 +279,42 @@ export class ChangesListFilterOptions extends React.Component<
             onChange={this.onFilterDeletedFiles}
             label={`Deleted files (${deletedFilesCount})`}
           />
+          <div className="default-exclude-section">
+            <div className="default-exclude-row">
+              <Checkbox
+                value={
+                  this.props.defaultExcludeEnabled
+                    ? CheckboxValue.On
+                    : CheckboxValue.Off
+                }
+                onChange={this.props.onToggleDefaultExclude}
+                label={`Default exclude (${defaultExcludedFilesCount})`}
+              />
+              <LinkButton
+                className="edit-excludes-button"
+                onClick={this.onToggleEditDefaultExcludes}
+              >
+                {this.state.isEditingDefaultExcludes ? 'Cancel' : 'Edit'}
+              </LinkButton>
+            </div>
+            {this.state.isEditingDefaultExcludes && (
+              <div className="default-exclude-editor">
+                <TextArea
+                  rows={5}
+                  textareaClassName="default-exclude-textarea"
+                  placeholder="One folder, path, or extension per line (e.g. .agents, *.xlsx)"
+                  value={this.state.defaultExcludesDraft}
+                  onValueChanged={this.onDefaultExcludesDraftChanged}
+                />
+                <div className="default-exclude-editor-actions">
+                  <Button onClick={this.onResetDefaultExcludes}>Reset</Button>
+                  <Button type="submit" onClick={this.onSaveDefaultExcludes}>
+                    Save
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         {filtersActive && (
           <div className="filter-options-footer">

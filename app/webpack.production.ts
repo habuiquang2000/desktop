@@ -34,6 +34,10 @@ const rendererConfig = merge({}, common.renderer, config, {
       // than disrupting the user
       analyzerMode: 'static',
       openAnalyzer: false,
+      // Koffi uses import.meta.dirname in its CommonJS package entry. Webpack
+      // preserves that expression, but webpack-bundle-analyzer parses chunks
+      // as scripts and cannot analyze the chunk containing it.
+      excludeAssets: /(^|\/)174\.js$/,
       // we can't emit this directly to the dist directory because the
       // build script immediately blows away dist after webpack is done
       // compiling the source into bundles

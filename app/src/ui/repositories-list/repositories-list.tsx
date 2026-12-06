@@ -75,6 +75,9 @@ interface IRepositoriesListProps {
   /** The text entered by the user to filter their repository list */
   readonly filterText: string
 
+  /** Recent search queries used in the repository filter */
+  readonly repositorySearchHistory?: ReadonlyArray<string>
+
   /** The signed-in accounts, used to offer repository account choices. */
   readonly accounts: ReadonlyArray<Account>
 
@@ -126,6 +129,53 @@ function findMatchingListItem(
   return null
 }
 
+interface ISearchHistoryChipProps {
+  readonly query: string
+  readonly onSelect: (query: string) => void
+  readonly onRemove: (query: string) => void
+}
+
+class SearchHistoryChip extends React.Component<ISearchHistoryChipProps> {
+  private onSelectClick = () => {
+    this.props.onSelect(this.props.query)
+  }
+
+  private onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      this.props.onSelect(this.props.query)
+    }
+  }
+
+  private onRemoveClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    this.props.onRemove(this.props.query)
+  }
+
+  public render() {
+    const { query } = this.props
+    return (
+      <div
+        className="repository-search-history-chip"
+        onClick={this.onSelectClick}
+        role="button"
+        tabIndex={0}
+        onKeyDown={this.onKeyDown}
+      >
+        <span className="repository-search-history-chip-text">{query}</span>
+        <button
+          type="button"
+          className="repository-search-history-chip-remove"
+          onClick={this.onRemoveClick}
+          aria-label={`Remove ${query} from search history`}
+        >
+          <Octicon symbol={octicons.x} />
+        </button>
+      </div>
+    )
+  }
+}
+
 /** The list of user-added repositories. */
 export class RepositoriesList extends React.Component<
   IRepositoriesListProps,
@@ -162,6 +212,11 @@ export class RepositoriesList extends React.Component<
    *
    * See findMatchingListItem for more details.
    */
+  private sectionFilterListRef: SectionFilterList<
+    IRepositoryListItem,
+    RepositoryListGroup
+  > | null = null
+
   private getSelectedListItem = memoizeOne(findMatchingListItem)
 
   public constructor(props: IRepositoriesListProps) {
@@ -300,6 +355,11 @@ export class RepositoriesList extends React.Component<
   }
 
   private onItemClick = (item: IRepositoryListItem) => {
+    const trimmedFilter = this.props.filterText.trim()
+    if (trimmedFilter.length > 0) {
+      this.props.dispatcher.addRepositorySearchHistory(trimmedFilter)
+    }
+
     const hasIndicator =
       item.changedFilesCount > 0 ||
       (item.aheadBehind !== null
@@ -368,20 +428,24 @@ export class RepositoriesList extends React.Component<
     return (
       <div className="repository-list">
         <SectionFilterList<IRepositoryListItem, RepositoryListGroup>
+          ref={this.onSectionFilterListRef}
           rowHeight={RowHeight}
           selectedItem={selectedItem}
           filterText={this.props.filterText}
           onFilterTextChanged={this.props.onFilterTextChanged}
+          onFilterKeyDown={this.onFilterKeyDown}
           renderItem={this.renderItem}
           renderRowFocusTooltip={this.renderRowFocusTooltip}
           renderGroupHeader={this.renderGroupHeader}
           onItemClick={this.onItemClick}
           renderPostFilter={this.renderPostFilter}
+          renderPostFilterRow={this.renderSearchHistory}
           renderNoItems={this.renderNoItems}
           groups={groups}
           invalidationProps={{
             repositories: this.props.repositories,
             filterText: this.props.filterText,
+            repositorySearchHistory: this.props.repositorySearchHistory,
             accounts: this.props.accounts,
           }}
           onItemContextMenu={this.onItemContextMenu}
@@ -389,6 +453,75 @@ export class RepositoriesList extends React.Component<
           getItemAriaLabel={this.getItemAriaLabel}
           onSelectionChanged={this.onSelectionChanged}
         />
+      </div>
+    )
+  }
+
+  private onSectionFilterListRef = (
+    instance: SectionFilterList<IRepositoryListItem, RepositoryListGroup> | null
+  ) => {
+    this.sectionFilterListRef = instance
+  }
+
+  private onFilterKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      const trimmedFilter = this.props.filterText.trim()
+      if (trimmedFilter.length > 0) {
+        this.props.dispatcher.addRepositorySearchHistory(trimmedFilter)
+      }
+    }
+  }
+
+  private onSearchHistoryItemClick = (query: string) => {
+    this.props.onFilterTextChanged(query)
+    this.props.dispatcher.addRepositorySearchHistory(query)
+    this.sectionFilterListRef?.focusFilterTextBox()
+  }
+
+  private onRemoveSearchHistoryItem = (query: string) => {
+    this.props.dispatcher.removeRepositorySearchHistoryItem(query)
+  }
+
+  private onClearSearchHistory = () => {
+    this.props.dispatcher.clearRepositorySearchHistory()
+  }
+
+  private renderSearchHistory = () => {
+    const history = this.props.repositorySearchHistory
+    if (
+      !history ||
+      history.length === 0 ||
+      this.props.filterText.trim().length > 0
+    ) {
+      return null
+    }
+
+    return (
+      <div className="repository-search-history">
+        <div className="repository-search-history-header">
+          <span className="repository-search-history-title">
+            <Octicon symbol={octicons.history} />
+            Recent searches
+          </span>
+          <button
+            type="button"
+            className="repository-search-history-clear"
+            onClick={this.onClearSearchHistory}
+            aria-label="Clear recent searches"
+          >
+            Clear
+          </button>
+        </div>
+        <div className="repository-search-history-items">
+          {history.map(query => (
+            <SearchHistoryChip
+              key={query}
+              query={query}
+              onSelect={this.onSearchHistoryItemClick}
+              onRemove={this.onRemoveSearchHistoryItem}
+            />
+          ))}
+        </div>
       </div>
     )
   }

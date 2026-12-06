@@ -90,8 +90,7 @@ export class MirrorRepositoryDialog extends React.Component<
     event: React.FormEvent<HTMLSelectElement>
   ) => {
     const login = event.currentTarget.value
-    const account =
-      this.props.accounts.find(a => a.login === login) ?? null
+    const account = this.props.accounts.find(a => a.login === login) ?? null
 
     this.setState({ selectedAccount: account, selectedOrg: null, orgs: [] })
     if (account !== null) {
@@ -236,7 +235,10 @@ export class MirrorRepositoryDialog extends React.Component<
                   onChange={this.onAccountChanged}
                 >
                   {accounts.map(acc => (
-                    <option key={`${acc.endpoint}/${acc.login}`} value={acc.login}>
+                    <option
+                      key={`${acc.endpoint}/${acc.login}`}
+                      value={acc.login}
+                    >
                       @{acc.login} ({getFriendlyEndpoint(acc.endpoint)})
                     </option>
                   ))}

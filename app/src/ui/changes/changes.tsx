@@ -2,6 +2,10 @@ import * as React from 'react'
 import { DiffHeader } from '../diff/diff-header'
 import { CodeEditor } from '../diff/code-editor'
 import {
+  ConflictSourceViewer,
+  ConflictViewerMode,
+} from '../diff/conflict-source-viewer'
+import {
   DiffSelection,
   DiffType,
   IDiff,
@@ -10,8 +14,11 @@ import {
 } from '../../models/diff'
 import {
   AppFileStatusKind,
+  isConflictWithMarkers,
   WorkingDirectoryFileChange,
 } from '../../models/status'
+import { Branch } from '../../models/branch'
+import { PreMergeConflictSource } from '../../models/merge'
 import { Repository } from '../../models/repository'
 import { Dispatcher } from '../dispatcher'
 import { SeamlessDiffSwitcher } from '../diff/seamless-diff-switcher'
@@ -62,11 +69,28 @@ interface IChangesProps {
 
   /** Called when the user clicks or drags to pop out the diff */
   readonly onDetachDiff?: (screenX?: number, screenY?: number) => void
+
+  /** Pre-merge conflict info for the selected file against a target branch */
+  readonly preMergeConflict?: {
+    readonly source: PreMergeConflictSource
+    readonly oursBranch: Branch
+    readonly theirsBranch: Branch
+  } | null
 }
 
 interface IChangesState {
   readonly isCodeEditorMode: boolean
   readonly hasUnsavedEditorChanges: boolean
+  readonly isConflictViewerMode: boolean
+}
+
+function isFileActiveConflictWithMarkers(
+  file: WorkingDirectoryFileChange
+): boolean {
+  return (
+    file.status.kind === AppFileStatusKind.Conflicted &&
+    isConflictWithMarkers(file.status)
+  )
 }
 
 export class Changes extends React.Component<IChangesProps, IChangesState> {
@@ -77,12 +101,21 @@ export class Changes extends React.Component<IChangesProps, IChangesState> {
     this.state = {
       isCodeEditorMode: false,
       hasUnsavedEditorChanges: false,
+      isConflictViewerMode: isFileActiveConflictWithMarkers(props.file),
     }
   }
 
   public componentDidUpdate(prevProps: IChangesProps) {
     if (prevProps.file.path !== this.props.file.path) {
-      this.setState({ hasUnsavedEditorChanges: false })
+      this.setState({
+        hasUnsavedEditorChanges: false,
+        isConflictViewerMode: isFileActiveConflictWithMarkers(this.props.file),
+      })
+    } else if (
+      !isFileActiveConflictWithMarkers(prevProps.file) &&
+      isFileActiveConflictWithMarkers(this.props.file)
+    ) {
+      this.setState({ isConflictViewerMode: true, isCodeEditorMode: false })
     }
   }
 
@@ -108,8 +141,28 @@ export class Changes extends React.Component<IChangesProps, IChangesState> {
   private onToggleCodeEditor = () => {
     this.setState(prevState => ({
       isCodeEditorMode: !prevState.isCodeEditorMode,
+      isConflictViewerMode: false,
       hasUnsavedEditorChanges: false,
     }))
+  }
+
+  private get canViewConflictSource(): boolean {
+    return (
+      isFileActiveConflictWithMarkers(this.props.file) ||
+      this.props.preMergeConflict != null
+    )
+  }
+
+  private onToggleConflictViewer = () => {
+    this.setState(prevState => ({
+      isConflictViewerMode: !prevState.isConflictViewerMode,
+      isCodeEditorMode: false,
+      hasUnsavedEditorChanges: false,
+    }))
+  }
+
+  private onConflictResolved = () => {
+    void this.props.dispatcher.refreshRepository(this.props.repository)
   }
 
   private onSaveCodeEditor = () => {
@@ -165,9 +218,31 @@ export class Changes extends React.Component<IChangesProps, IChangesState> {
     }
   }
 
+  private getConflictViewerMode(): ConflictViewerMode | null {
+    if (isFileActiveConflictWithMarkers(this.props.file)) {
+      return { kind: 'active-conflict' }
+    }
+    if (this.props.preMergeConflict != null) {
+      return {
+        kind: 'pre-merge-preview',
+        oursBranch: this.props.preMergeConflict.oursBranch,
+        theirsBranch: this.props.preMergeConflict.theirsBranch,
+        source: this.props.preMergeConflict.source,
+      }
+    }
+    return null
+  }
+
   public render() {
     const canEdit = this.canEditInCodeEditor
-    const showCodeEditor = this.state.isCodeEditorMode && canEdit
+    const canViewConflict = this.canViewConflictSource
+    const conflictMode = this.getConflictViewerMode()
+    const showConflictViewer =
+      this.state.isConflictViewerMode &&
+      canViewConflict &&
+      conflictMode !== null
+    const showCodeEditor =
+      !showConflictViewer && this.state.isCodeEditorMode && canEdit
 
     return (
       <div className="diff-container">
@@ -185,10 +260,23 @@ export class Changes extends React.Component<IChangesProps, IChangesState> {
           hasUnsavedEditorChanges={this.state.hasUnsavedEditorChanges}
           onToggleCodeEditor={this.onToggleCodeEditor}
           onSaveCodeEditor={this.onSaveCodeEditor}
+          canViewConflictSource={canViewConflict}
+          isConflictViewerMode={showConflictViewer}
+          preMergeConflictTargetBranch={
+            this.props.preMergeConflict?.theirsBranch.name
+          }
+          onToggleConflictViewer={this.onToggleConflictViewer}
           onDetachDiff={this.props.onDetachDiff}
         />
 
-        {showCodeEditor ? (
+        {showConflictViewer ? (
+          <ConflictSourceViewer
+            repository={this.props.repository}
+            filePath={this.props.file.path}
+            mode={conflictMode}
+            onResolved={this.onConflictResolved}
+          />
+        ) : showCodeEditor ? (
           <CodeEditor
             ref={this.codeEditorRef}
             repository={this.props.repository}

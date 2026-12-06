@@ -139,9 +139,7 @@ describe('AccountSwitcherDropdown UI', () => {
 
     assert.ok(screen.getByText('Select Remote'))
     assert.ok(screen.getByText('remote -v'))
-    assert.ok(
-      screen.getByText('No remotes configured for this repository.')
-    )
+    assert.ok(screen.getByText('No remotes configured for this repository.'))
 
     const addRemoteButton = screen.getByRole('button', {
       name: /Add remote…/i,
@@ -149,10 +147,7 @@ describe('AccountSwitcherDropdown UI', () => {
     fireEvent.click(addRemoteButton)
 
     assert.equal(dispatcher.popupsShown.length, 1)
-    assert.equal(
-      dispatcher.popupsShown[0].type,
-      PopupType.RepositorySettings
-    )
+    assert.equal(dispatcher.popupsShown[0].type, PopupType.RepositorySettings)
     assert.equal(
       dispatcher.popupsShown[0].initialSelectedTab,
       RepositorySettingsTab.Remote

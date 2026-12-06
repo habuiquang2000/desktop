@@ -101,6 +101,108 @@
     }
   }
 
+  .repository-search-history {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px var(--spacing) 8px;
+    border-bottom: 1px solid var(--box-border-color);
+    background-color: var(--box-alt-background-color);
+    flex-shrink: 0;
+
+    .repository-search-history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--font-size-sm);
+      color: var(--text-secondary-color);
+
+      .repository-search-history-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-weight: var(--font-weight-semibold);
+
+        .octicon {
+          width: 12px;
+          height: 12px;
+        }
+      }
+
+      .repository-search-history-clear {
+        background: none;
+        border: none;
+        padding: 0 4px;
+        margin: 0;
+        color: var(--text-secondary-color);
+        font-size: var(--font-size-sm);
+        cursor: pointer;
+        border-radius: var(--border-radius);
+
+        &:hover {
+          color: var(--text-color);
+          background-color: var(--box-selected-background-color);
+        }
+      }
+    }
+
+    .repository-search-history-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      max-height: 54px;
+      overflow-y: auto;
+    }
+
+    .repository-search-history-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      max-width: 160px;
+      padding: 2px 6px;
+      border-radius: 12px;
+      border: 1px solid var(--box-border-color);
+      background-color: var(--background-color);
+      color: var(--text-color);
+      font-size: var(--font-size-sm);
+      cursor: pointer;
+      user-select: none;
+
+      &:hover,
+      &:focus-visible {
+        border-color: var(--focus-color);
+        background-color: var(--box-selected-background-color);
+        outline: none;
+      }
+
+      .repository-search-history-chip-text {
+        @include ellipsis;
+      }
+
+      .repository-search-history-chip-remove {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: none;
+        border: none;
+        padding: 0;
+        margin: 0;
+        color: var(--text-secondary-color);
+        cursor: pointer;
+        flex-shrink: 0;
+
+        .octicon {
+          width: 11px;
+          height: 11px;
+        }
+
+        &:hover {
+          color: var(--text-color);
+        }
+      }
+    }
+  }
+
   .new-repository-button {
     flex-shrink: 0;
 

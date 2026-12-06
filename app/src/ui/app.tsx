@@ -185,7 +185,7 @@ import { DiscardChangesRetryDialog } from './discard-changes/discard-changes-ret
 import { PullRequestReview } from './notifications/pull-request-review'
 import { getRepositoryType } from '../lib/git'
 import { SSHUserPassword } from './ssh/ssh-user-password'
-import { showContextualMenu, IMenuItem } from '../lib/menu-item'
+import { showContextualMenu, IMenuItem, getMenuIcon } from '../lib/menu-item'
 import { UnreachableCommitsDialog } from './history/unreachable-commits-dialog'
 import { OpenPullRequestDialog } from './open-pull-request/open-pull-request-dialog'
 import { sendNonFatalException } from '../lib/helpers/non-fatal-exception'
@@ -3588,6 +3588,7 @@ export class App extends React.Component<IAppProps, IAppState> {
       <RepositoriesList
         filterText={filterText}
         onFilterTextChanged={this.onRepositoryFilterTextChanged}
+        repositorySearchHistory={this.state.repositorySearchHistory}
         selectedRepository={selectedRepository}
         onSelectionChanged={this.onSelectionChanged}
         repositories={repositories}
@@ -3907,6 +3908,11 @@ export class App extends React.Component<IAppProps, IAppState> {
       label: this.state.isRepositoryListDocked
         ? 'Undock Repository List'
         : 'Dock Repository List to Sidebar',
+      icon: getMenuIcon(
+        this.state.isRepositoryListDocked
+          ? 'sidebarCollapse'
+          : 'sidebarExpand'
+      ),
       action: this.onToggleDockRepositoryList,
     }
 
@@ -4435,6 +4441,8 @@ export class App extends React.Component<IAppProps, IAppState> {
           onCherryPick={this.startCherryPickWithoutBranch}
           pullRequestSuggestedNextAction={state.pullRequestSuggestedNextAction}
           showChangesFilter={state.showChangesFilter}
+          defaultExcludeEnabled={state.defaultExcludeEnabled}
+          defaultExcludePatterns={state.defaultExcludePatterns}
           shouldShowGenerateCommitMessageCallOut={
             !this.state.commitMessageGenerationButtonClicked
           }

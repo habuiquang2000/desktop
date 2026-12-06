@@ -5,6 +5,11 @@ import {
   buildDefaultMenuTemplate,
 } from '../../../src/main-process/menu'
 import type { MenuLabelsEvent } from '../../../src/models/menu-labels'
+import {
+  defaultMenuItemIcons,
+  menuIconSymbols,
+} from '../../../src/lib/menu-icon-symbols'
+import { menuFromElectronMenu } from '../../../src/models/app-menu'
 
 /** Extract the Windows-style access key from a menu item label, if any. */
 function getAccessKey(label: string): string | null {
@@ -215,6 +220,51 @@ describe('main-process menu', () => {
           )}: ${JSON.stringify(duplicates)}`
         )
       }
+    })
+
+    it('maps every default menu icon ID to a valid Octicon symbol', () => {
+      for (const [id, iconName] of Object.entries(defaultMenuItemIcons)) {
+        assert.ok(
+          menuIconSymbols[iconName] !== undefined,
+          `Missing Octicon symbol '${iconName}' for menu item '${id}'`
+        )
+      }
+    })
+
+    it('preserves menu item icons in menuFromElectronMenu', () => {
+      const electronMenu = {
+        items: [
+          {
+            id: 'new-window',
+            type: 'normal',
+            label: 'New &window',
+            enabled: true,
+            visible: true,
+            checked: false,
+            accelerator: 'CmdOrCtrl+Shift+N',
+          },
+          {
+            id: 'push',
+            type: 'normal',
+            label: 'P&ush',
+            enabled: true,
+            visible: true,
+            checked: false,
+            accelerator: 'CmdOrCtrl+P',
+          },
+        ],
+      } as unknown as Electron.Menu
+
+      const appMenu = menuFromElectronMenu(electronMenu)
+      assert.strictEqual(appMenu.items.length, 2)
+      assert.strictEqual(
+        appMenu.items[0].type !== 'separator' ? appMenu.items[0].icon : undefined,
+        'deviceDesktop'
+      )
+      assert.strictEqual(
+        appMenu.items[1].type !== 'separator' ? appMenu.items[1].icon : undefined,
+        'repoPush'
+      )
     })
   })
 })

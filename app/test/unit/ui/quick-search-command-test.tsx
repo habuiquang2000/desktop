@@ -11,12 +11,7 @@ import {
 } from '../../../src/lib/custom-scripts'
 
 describe('QuickSearchCommandDialog component', () => {
-  const repository = new Repository(
-    'test-quick-search-repo',
-    9999,
-    null,
-    false
-  )
+  const repository = new Repository('test-quick-search-repo', 9999, null, false)
 
   beforeEach(() => {
     localStorage.clear()

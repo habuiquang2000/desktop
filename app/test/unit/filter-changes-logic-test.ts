@@ -10,9 +10,15 @@ import {
   getNoResultsMessage,
   hasActiveFilters,
   applyFilters,
+  sortFilesByCheckedMode,
 } from '../../src/ui/changes/filter-changes-logic'
 import { IFileListFilterState } from '../../src/lib/app-state'
 import { IChangesListItem } from '../../src/ui/changes/filter-changes-list'
+import {
+  DefaultExcludePatterns,
+  matchesExcludePatterns,
+  parseExcludePatternsText,
+} from '../../src/lib/stores/helpers/default-exclude-storage'
 
 // Helper function to create a test file
 function createTestFile(
@@ -385,6 +391,198 @@ describe('filter-changes-logic', () => {
 
       assert.equal(applyFilters(item, false, filters), true)
       assert.equal(applyFilters(item, true, filters), false)
+    })
+  })
+
+  describe('sortFilesByCheckedMode', () => {
+    it('preserves original order in default mode', () => {
+      const files = [
+        createTestFile(
+          'a.ts',
+          AppFileStatusKind.Modified,
+          DiffSelectionType.None
+        ),
+        createTestFile(
+          'b.ts',
+          AppFileStatusKind.Modified,
+          DiffSelectionType.All
+        ),
+        createTestFile(
+          'c.ts',
+          AppFileStatusKind.New,
+          DiffSelectionType.Partial
+        ),
+      ]
+
+      const sorted = sortFilesByCheckedMode(files, 'default')
+      assert.deepEqual(
+        sorted.map(f => f.path),
+        ['a.ts', 'b.ts', 'c.ts']
+      )
+    })
+
+    it('puts checked and partially checked files first in checkedFirst mode', () => {
+      const files = [
+        createTestFile(
+          'a.ts',
+          AppFileStatusKind.Modified,
+          DiffSelectionType.None
+        ),
+        createTestFile(
+          'b.ts',
+          AppFileStatusKind.Modified,
+          DiffSelectionType.All
+        ),
+        createTestFile('c.ts', AppFileStatusKind.New, DiffSelectionType.None),
+        createTestFile(
+          'd.ts',
+          AppFileStatusKind.New,
+          DiffSelectionType.Partial
+        ),
+      ]
+
+      const sorted = sortFilesByCheckedMode(files, 'checkedFirst')
+      assert.deepEqual(
+        sorted.map(f => f.path),
+        ['b.ts', 'd.ts', 'a.ts', 'c.ts']
+      )
+    })
+
+    it('puts unchecked files first in uncheckedFirst mode', () => {
+      const files = [
+        createTestFile(
+          'a.ts',
+          AppFileStatusKind.Modified,
+          DiffSelectionType.All
+        ),
+        createTestFile(
+          'b.ts',
+          AppFileStatusKind.Modified,
+          DiffSelectionType.None
+        ),
+        createTestFile(
+          'c.ts',
+          AppFileStatusKind.New,
+          DiffSelectionType.Partial
+        ),
+        createTestFile('d.ts', AppFileStatusKind.New, DiffSelectionType.None),
+      ]
+
+      const sorted = sortFilesByCheckedMode(files, 'uncheckedFirst')
+      assert.deepEqual(
+        sorted.map(f => f.path),
+        ['b.ts', 'd.ts', 'a.ts', 'c.ts']
+      )
+    })
+  })
+
+  describe('default exclude patterns', () => {
+    it('matches default excluded folders and nested paths', () => {
+      assert.equal(
+        matchesExcludePatterns('.agents/skills/foo.md', DefaultExcludePatterns),
+        true
+      )
+      assert.equal(
+        matchesExcludePatterns(
+          'packages/app/.codex/config.json',
+          DefaultExcludePatterns
+        ),
+        true
+      )
+      assert.equal(
+        matchesExcludePatterns('ai/notes.md', DefaultExcludePatterns),
+        true
+      )
+      assert.equal(
+        matchesExcludePatterns(
+          '.obsidian/workspace.json',
+          DefaultExcludePatterns
+        ),
+        true
+      )
+      assert.equal(
+        matchesExcludePatterns(
+          'codex_knowledge_archive/doc.md',
+          DefaultExcludePatterns
+        ),
+        true
+      )
+      assert.equal(
+        matchesExcludePatterns(
+          'graphify-out/graph.json',
+          DefaultExcludePatterns
+        ),
+        true
+      )
+      assert.equal(
+        matchesExcludePatterns('src/app.ts', DefaultExcludePatterns),
+        false
+      )
+    })
+
+    it('parses and normalizes custom exclude patterns text', () => {
+      const parsed = parseExcludePatternsText(
+        '  .agents/ \n\n  /ai/notes  \n.agents\n*.log\n'
+      )
+      assert.deepEqual(parsed, ['.agents', 'ai/notes', '*.log'])
+    })
+
+    it('supports wildcard glob patterns and extension patterns', () => {
+      assert.equal(matchesExcludePatterns('debug.log', ['*.log']), true)
+      assert.equal(matchesExcludePatterns('src/debug.log', ['*.log']), true)
+      assert.equal(matchesExcludePatterns('src/DEBUG.LOG', ['*.log']), true)
+      assert.equal(
+        matchesExcludePatterns('BANG_MAPPING_DATA.xlsx', ['.xlsx']),
+        true
+      )
+      assert.equal(
+        matchesExcludePatterns('BANG_MAPPING_DATA.XLSX', ['.xlsx']),
+        true
+      )
+      assert.equal(
+        matchesExcludePatterns('src/app.ts', ['*.log', '.xlsx']),
+        false
+      )
+    })
+
+    it('hides default-excluded files in applyFilters when enabled', () => {
+      const excludedItem = createTestItem(
+        '.agents/skill.md',
+        AppFileStatusKind.New,
+        DiffSelectionType.None
+      )
+      const normalItem = createTestItem(
+        'src/index.ts',
+        AppFileStatusKind.Modified,
+        DiffSelectionType.None
+      )
+      const filters: IFileListFilterState = {
+        filterText: '',
+        isIncludedInCommit: false,
+        isExcludedFromCommit: false,
+        isNewFile: false,
+        isModifiedFile: false,
+        isDeletedFile: false,
+      }
+
+      assert.equal(
+        applyFilters(excludedItem, true, filters, true, DefaultExcludePatterns),
+        false
+      )
+      assert.equal(
+        applyFilters(normalItem, true, filters, true, DefaultExcludePatterns),
+        true
+      )
+      assert.equal(
+        applyFilters(
+          excludedItem,
+          true,
+          filters,
+          false,
+          DefaultExcludePatterns
+        ),
+        true
+      )
     })
   })
 })

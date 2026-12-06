@@ -456,7 +456,11 @@ export class AppWindow {
     const onError = (error: Error) => {
       this.isDownloadingUpdate = false
       if (!this.window.isDestroyed()) {
-        ipcWebContents.send(this.window.webContents, 'auto-updater-error', error)
+        ipcWebContents.send(
+          this.window.webContents,
+          'auto-updater-error',
+          error
+        )
       }
     }
 

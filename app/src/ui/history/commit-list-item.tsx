@@ -9,7 +9,6 @@ import { Commit } from '../../models/commit'
 import { GitHubRepository } from '../../models/github-repository'
 import { IAvatarUser, getAvatarUsersForCommit } from '../../models/avatar'
 import { RichText } from '../lib/rich-text'
-import { RelativeTime } from '../relative-time'
 import { CommitAttribution } from '../lib/commit-attribution'
 import { AvatarStack } from '../lib/avatar-stack'
 import { Octicon } from '../octicons'
@@ -26,7 +25,7 @@ import { Account } from '../../models/account'
 import { Emoji } from '../../lib/emoji'
 import { enableAccessibleListToolTips } from '../../lib/feature-flag'
 import { TooltippedContent } from '../lib/tooltipped-content'
-import { formatDate } from '../../lib/format-date'
+import { format } from 'date-fns'
 import { ICommitGraphRow } from '../../lib/git-tree'
 import { CommitTreeRow } from './commit-tree-row'
 
@@ -180,7 +179,7 @@ export class CommitListItem extends React.PureComponent<
               />
               <div className="byline">
                 <CommitAttribution avatarUsers={this.state.avatarUsers} />
-                {renderRelativeTime(date, this.props.preferAbsoluteDates)}
+                {renderCommitDate(date)}
               </div>
             </div>
           </div>
@@ -248,15 +247,11 @@ export class CommitListItem extends React.PureComponent<
   }
 }
 
-function renderRelativeTime(date: Date, preferAbsoluteDates: boolean) {
+function renderCommitDate(date: Date) {
   return (
     <>
       {` • `}
-      {preferAbsoluteDates ? (
-        formatDate(date)
-      ) : (
-        <RelativeTime date={date} tooltip={!enableAccessibleListToolTips()} />
-      )}
+      {format(date, 'dd/MM/yyyy HH:mm:ss XXX')}
     </>
   )
 }

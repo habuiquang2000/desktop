@@ -34,6 +34,8 @@ export function createState<K extends keyof IChangesState>(
       isDeletedFile: false,
       isExcludedFromCommit: false,
     },
+    fileListSortMode: 'default',
+    preMergeConflicts: null,
   }
 
   return merge(baseChangesState, pick)

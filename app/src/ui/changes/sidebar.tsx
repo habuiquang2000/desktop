@@ -102,6 +102,12 @@ interface IChangesSidebarProps {
   /** Whether or not to show the changes filter */
   readonly showChangesFilter: boolean
 
+  /** Whether default-excluded paths are hidden from the changes list */
+  readonly defaultExcludeEnabled?: boolean
+
+  /** Path patterns excluded by default from the changes list */
+  readonly defaultExcludePatterns?: ReadonlyArray<string>
+
   /**
    * Whether or not to skip blocking commit hooks when creating commits
    * by means of passing the `--no-verify` flag to git commit
@@ -481,6 +487,7 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
           repositoryAccount={repositoryAccount}
           workingDirectory={workingDirectory}
           conflictState={conflictState}
+          preMergeConflicts={this.props.changes.preMergeConflicts}
           mostRecentLocalCommit={this.props.mostRecentLocalCommit}
           rebaseConflictState={rebaseConflictState}
           selectedFileIDs={selectedFileIDs}
@@ -549,7 +556,10 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
           aheadBehind={this.props.aheadBehind}
           accounts={this.props.accounts}
           fileListFilter={this.props.changes.fileListFilter}
+          fileListSortMode={this.props.changes.fileListSortMode}
           showChangesFilter={this.props.showChangesFilter}
+          defaultExcludeEnabled={this.props.defaultExcludeEnabled ?? false}
+          defaultExcludePatterns={this.props.defaultExcludePatterns ?? []}
           skipCommitHooks={this.props.skipCommitHooks}
           signOffCommits={this.props.signOffCommits}
           allowEmptyCommit={this.props.allowEmptyCommit}

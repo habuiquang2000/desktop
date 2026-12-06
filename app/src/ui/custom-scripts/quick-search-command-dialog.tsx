@@ -207,7 +207,9 @@ export class QuickSearchCommandDialog extends React.Component<
               <button
                 type="button"
                 className="quick-search-clear-btn"
-                onClick={() => this.setState({ searchQuery: '', selectedIndex: 0 })}
+                onClick={() =>
+                  this.setState({ searchQuery: '', selectedIndex: 0 })
+                }
                 title="Clear search"
               >
                 <Octicon symbol={octicons.x} />
@@ -248,7 +250,9 @@ export class QuickSearchCommandDialog extends React.Component<
               return (
                 <div
                   key={script.id}
-                  className={`quick-search-item ${isSelected ? 'is-selected' : ''}`}
+                  className={`quick-search-item ${
+                    isSelected ? 'is-selected' : ''
+                  }`}
                   onClick={() => this.runScript(script)}
                   onMouseEnter={() => this.setState({ selectedIndex: index })}
                   role="option"
@@ -277,7 +281,8 @@ export class QuickSearchCommandDialog extends React.Component<
 
             {filtered.length === 0 && (
               <div className="quick-search-empty">
-                No matching scripts found. Type a command and press Enter to run it.
+                No matching scripts found. Type a command and press Enter to run
+                it.
               </div>
             )}
           </div>
