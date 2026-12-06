@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { APICheckConclusion } from '../../lib/api'
 import { IRefCheck } from '../../lib/ci-checks/ci-checks'
-import { IMenuItem, showContextualMenu } from '../../lib/menu-item'
+import { IMenuItem, showContextualMenu, getMenuIcon } from '../../lib/menu-item'
 import { Button } from '../lib/button'
 import { Octicon, syncClockwise } from '../octicons'
 import * as octicons from '../octicons/octicons.generated'
@@ -29,10 +29,12 @@ export class CICheckReRunButton extends React.PureComponent<ICICheckReRunButtonP
     const items: IMenuItem[] = [
       {
         label: __DARWIN__ ? 'Re-run Failed Checks' : 'Re-run failed checks',
+        icon: getMenuIcon('sync'),
         action: () => this.props.onRerunChecks(true),
       },
       {
         label: __DARWIN__ ? 'Re-run All Checks' : 'Re-run all checks',
+        icon: getMenuIcon('sync'),
         action: () => this.props.onRerunChecks(false),
       },
     ]

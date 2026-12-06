@@ -7287,7 +7287,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
    * Note that this method will not perform the fetch of the specified remote
    * if _any_ fetches or pulls are currently in-progress.
    */
-  private _fetchRemote(
+  public _fetchRemote(
     repository: Repository,
     remote: IRemote,
     fetchType: FetchType
@@ -10104,19 +10104,20 @@ export class AppStore extends TypedBaseStore<IAppState> {
   }
 
   /**
-   * Sync a fork branch with its upstream repository.
-   * If a GitHub repository and account are available, calls the GitHub merge-upstream API
-   * (matching Option 2 from GitHub Web UI).
-   * Otherwise falls back to git fetch & merge & push.
+   * Sync a fork branch with another remote (defaults to 'upstream').
+   * When syncing from 'upstream' and a GitHub repository and account are available,
+   * calls the GitHub merge-upstream API first, otherwise falls back to git fetch & merge & push.
    */
   public async _syncForkFromUpstream(
     repository: Repository,
-    branchName?: string
+    branchName?: string,
+    sourceRemoteName: string = 'upstream'
   ): Promise<boolean> {
     const gitStore = this.gitStoreCache.get(repository)
     const remotes = await getRemotes(repository)
-    const upstreamRemote = remotes.find(r => r.name === 'upstream')
-    const originRemote = remotes.find(r => r.name === 'origin')
+    const sourceRemote = remotes.find(r => r.name === sourceRemoteName)
+    const targetRemote =
+      gitStore.currentRemote ?? remotes.find(r => r.name === 'origin')
 
     let targetBranch: string = branchName ?? ''
     if (!targetBranch) {
@@ -10130,19 +10131,19 @@ export class AppStore extends TypedBaseStore<IAppState> {
       }
     }
 
-    const title = `Syncing ${targetBranch} from upstream`
+    const title = `Syncing ${targetBranch} from ${sourceRemoteName}`
     this.updatePushPullFetchProgress(repository, {
       kind: 'fetch',
       title,
       value: 0,
-      remote: 'upstream',
+      remote: sourceRemoteName,
     })
 
     const ghRepo = repository.gitHubRepository
     const account = getAccountForRepository(this.accounts, repository)
 
-    // Attempt 1: GitHub API (Option 2 exact implementation)
-    if (ghRepo !== null && account !== null) {
+    // Attempt 1: GitHub API (only applies to the parent 'upstream' remote)
+    if (sourceRemoteName === 'upstream' && ghRepo !== null && account !== null) {
       try {
         const api = API.fromAccount(account)
         const result = await api.syncForkBranch(
@@ -10152,7 +10153,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
         )
 
         // After successful GitHub sync, fetch origin to bring commits to Desktop
-        if (originRemote !== undefined) {
+        if (targetRemote !== undefined) {
           try {
             await this._fetch(repository, FetchType.UserInitiatedTask)
             const tip = gitStore.tip
@@ -10182,11 +10183,24 @@ export class AppStore extends TypedBaseStore<IAppState> {
           `GitHub API sync-fork failed, falling back to local git: ${apiErr}`
         )
         if (apiErr instanceof APIError && apiErr.responseStatus === 409) {
+          this.updatePushPullFetchProgress(repository, null)
           this._setBanner({
             type: BannerType.ForkUpdateFailed,
             branch: targetBranch,
-            message: `Merge conflict between upstream and origin for '${targetBranch}'. Please resolve conflicts.`,
+            message: `Merge conflict between ${sourceRemoteName} and ${
+              targetRemote?.name ?? 'origin'
+            } for '${targetBranch}'. Please resolve conflicts.`,
             url: ghRepo.htmlURL ?? undefined,
+            onPullConflictToLocal:
+              sourceRemote !== undefined
+                ? () => {
+                    this._pullUpstreamConflictToLocal(
+                      repository,
+                      targetBranch,
+                      sourceRemoteName
+                    )
+                  }
+                : undefined,
           })
           return false
         }
@@ -10194,64 +10208,234 @@ export class AppStore extends TypedBaseStore<IAppState> {
     }
 
     // Attempt 2: Local Git fallback
-    if (upstreamRemote === undefined) {
+    if (sourceRemote === undefined) {
+      this.updatePushPullFetchProgress(repository, null)
       this._setBanner({
         type: BannerType.ForkUpdateFailed,
         branch: targetBranch,
-        message:
-          'No upstream remote found. Add an upstream remote to sync with the parent repository.',
+        message: `Remote '${sourceRemoteName}' was not found. Add the remote to sync with it.`,
         url: ghRepo?.htmlURL ?? undefined,
       })
       return false
     }
 
+    return this.syncForkWithLocalGit(
+      repository,
+      targetBranch,
+      sourceRemote,
+      targetRemote,
+      ghRepo,
+      false
+    )
+  }
+
+  /**
+   * Pull remote changes for a conflicted branch into the local
+   * working directory so the user can resolve merge conflicts locally.
+   */
+  public async _pullUpstreamConflictToLocal(
+    repository: Repository,
+    targetBranch: string,
+    sourceRemoteName: string = 'upstream'
+  ): Promise<boolean> {
+    this._clearBanner(BannerType.ForkUpdateFailed)
+
+    const gitStore = this.gitStoreCache.get(repository)
+    const remotes = await getRemotes(repository)
+    const sourceRemote = remotes.find(r => r.name === sourceRemoteName)
+    const targetRemote =
+      gitStore.currentRemote ?? remotes.find(r => r.name === 'origin')
+    const ghRepo = repository.gitHubRepository
+
+    if (sourceRemote === undefined) {
+      this._setBanner({
+        type: BannerType.ForkUpdateFailed,
+        branch: targetBranch,
+        message: `Remote '${sourceRemoteName}' was not found. Add the remote to pull conflicts locally.`,
+        url: ghRepo?.htmlURL ?? undefined,
+      })
+      return false
+    }
+
+    this.updatePushPullFetchProgress(repository, {
+      kind: 'fetch',
+      title: `Pulling ${targetBranch} from ${sourceRemoteName}`,
+      value: 0,
+      remote: sourceRemoteName,
+    })
+
+    return this.syncForkWithLocalGit(
+      repository,
+      targetBranch,
+      sourceRemote,
+      targetRemote,
+      ghRepo,
+      true
+    )
+  }
+
+  private formatForkSyncGitError(gitErr: unknown): string {
+    const raw = gitErr instanceof Error ? gitErr.message : String(gitErr)
+    const lines = raw
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(line => line.length > 0 && !line.startsWith('warning:'))
+
+    return lines.length > 0 ? lines.join(' ') : raw.trim()
+  }
+
+  private async syncForkWithLocalGit(
+    repository: Repository,
+    targetBranch: string,
+    sourceRemote: IRemote,
+    targetRemote: IRemote | undefined,
+    ghRepo: GitHubRepository | null,
+    checkoutIfNotCurrent: boolean
+  ): Promise<boolean> {
+    const targetRemoteName = targetRemote?.name ?? 'origin'
+    let stashedBranchName: string | null = null
     try {
-      // 1. Fetch upstream
+      // 1. Fetch source remote (and target remote if pulling conflicts locally)
       await this._fetchRemote(
         repository,
-        upstreamRemote,
+        sourceRemote,
         FetchType.UserInitiatedTask
       )
 
-      // 2. Check if local current branch is targetBranch
-      const tip = gitStore.tip
-      const isCurrentBranch =
+      if (checkoutIfNotCurrent && targetRemote !== undefined) {
+        await this._fetchRemote(
+          repository,
+          targetRemote,
+          FetchType.UserInitiatedTask
+        )
+      }
+
+      const gitStore = this.gitStoreCache.get(repository)
+      const { changesState, branchesState } =
+        this.repositoryStateCache.get(repository)
+
+      // 2. Stash uncommitted local changes when pulling conflicts locally so
+      //    git checkout / merge is not blocked by local modifications.
+      if (
+        checkoutIfNotCurrent &&
+        changesState.workingDirectory.files.length > 0
+      ) {
+        const currentBranchName =
+          branchesState.tip.kind === TipState.Valid
+            ? branchesState.tip.branch.name
+            : targetBranch
+        const untrackedFiles = changesState.workingDirectory.files.filter(
+          f => f.status.kind === AppFileStatusKind.Untracked
+        )
+        const created = await createDesktopStashEntry(
+          repository,
+          currentBranchName,
+          untrackedFiles
+        )
+        if (created) {
+          stashedBranchName = currentBranchName
+        }
+      }
+
+      let tip = gitStore.tip
+      let isCurrentBranch =
         tip.kind === TipState.Valid && tip.branch.name === targetBranch
+
+      if (!isCurrentBranch && checkoutIfNotCurrent) {
+        const localBranch = branchesState.allBranches.find(
+          b => b.type === BranchType.Local && b.name === targetBranch
+        )
+
+        if (localBranch === undefined) {
+          this._setBanner({
+            type: BannerType.ForkUpdateFailed,
+            branch: targetBranch,
+            message: `Local branch '${targetBranch}' does not exist. Please check out '${targetBranch}' to resolve conflicts locally.`,
+            url: ghRepo?.htmlURL ?? undefined,
+          })
+          return false
+        }
+
+        await this._checkoutBranch(repository, localBranch)
+        tip = gitStore.tip
+        isCurrentBranch =
+          tip.kind === TipState.Valid && tip.branch.name === targetBranch
+
+        if (!isCurrentBranch) {
+          return false
+        }
+      }
 
       let mergeType: string = 'fast-forward'
       if (isCurrentBranch) {
-        const upstreamRef = `upstream/${targetBranch}`
-        const mergeResult = await gitMerge(repository, upstreamRef)
+        if (checkoutIfNotCurrent && targetRemote !== undefined) {
+          const targetMergeResult = await gitMerge(
+            repository,
+            `${targetRemote.name}/${targetBranch}`
+          )
+          if (targetMergeResult === MergeResult.Failed) {
+            await this._refreshRepository(repository)
+            this._setBanner({
+              type: BannerType.ForkUpdateFailed,
+              branch: targetBranch,
+              message: `Merge conflict between ${targetRemote.name} and local '${targetBranch}'. Please resolve conflicts and commit the merge.${
+                stashedBranchName !== null
+                  ? ' Your uncommitted changes were stashed.'
+                  : ''
+              }`,
+              url: ghRepo?.htmlURL ?? undefined,
+            })
+            return false
+          }
+        }
+
+        const sourceRef = `${sourceRemote.name}/${targetBranch}`
+        const mergeResult = await gitMerge(repository, sourceRef)
 
         if (mergeResult === MergeResult.Failed) {
           await this._refreshRepository(repository)
           this._setBanner({
             type: BannerType.ForkUpdateFailed,
             branch: targetBranch,
-            message: `Merge conflict between upstream and local '${targetBranch}'. Please resolve conflicts and commit the merge.`,
+            message: `Merge conflict between ${sourceRemote.name} and local '${targetBranch}'. Please resolve conflicts and commit the merge.${
+              stashedBranchName !== null
+                ? ' Your uncommitted changes were stashed.'
+                : ''
+            }`,
             url: ghRepo?.htmlURL ?? undefined,
           })
           return false
         }
 
+        if (stashedBranchName !== null) {
+          const stashEntry = await getLastDesktopStashEntryForBranch(
+            repository,
+            stashedBranchName
+          )
+          if (stashEntry !== null) {
+            await popStashEntry(repository, stashEntry.stashSha)
+          }
+          stashedBranchName = null
+        }
+
         mergeType =
           mergeResult === MergeResult.AlreadyUpToDate ? 'none' : 'merge'
 
-        // Push to origin
-        if (originRemote !== undefined) {
+        // Push to target remote (e.g. origin)
+        if (targetRemote !== undefined) {
           await this._push(repository)
         }
       } else {
-        // Push upstream branch directly to origin branch
-        if (originRemote !== undefined) {
+        // Push source remote branch directly to target remote branch
+        if (targetRemote !== undefined) {
           await git(
             [
               'push',
-              'origin',
-              `refs/remotes/upstream/${targetBranch}:refs/heads/${targetBranch}`,
+              targetRemote.name,
+              `refs/remotes/${sourceRemote.name}/${targetBranch}:refs/heads/${targetBranch}`,
             ],
             repository.path,
-            'pushUpstreamToOrigin'
+            'pushRemoteToTarget'
           )
         }
       }
@@ -10262,17 +10446,17 @@ export class AppStore extends TypedBaseStore<IAppState> {
         type: BannerType.SuccessfulForkUpdate,
         branch: targetBranch,
         mergeType,
-        message: `Successfully synced ${targetBranch} from upstream to origin.`,
+        message: `Successfully synced ${targetBranch} from ${sourceRemote.name} to ${targetRemoteName}.`,
       })
       return true
     } catch (gitErr) {
-      log.error('Local git sync-fork failed', gitErr)
+      log.error('Local git sync from remote failed', gitErr)
       this._setBanner({
         type: BannerType.ForkUpdateFailed,
         branch: targetBranch,
-        message: `Failed to sync ${targetBranch} from upstream: ${
-          gitErr instanceof Error ? gitErr.message : String(gitErr)
-        }`,
+        message: `Failed to sync ${targetBranch} from ${sourceRemote.name}: ${this.formatForkSyncGitError(
+          gitErr
+        )}`,
         url: ghRepo?.htmlURL ?? undefined,
       })
       return false

@@ -46,7 +46,7 @@ import {
 import { CommitMessage } from './commit-message'
 import { ChangedFile } from './changed-file'
 import { IAutocompletionProvider } from '../autocompletion'
-import { showContextualMenu } from '../../lib/menu-item'
+import { showContextualMenu, getMenuIcon } from '../../lib/menu-item'
 import { arrayEquals } from '../../lib/equality'
 import { writeClipboardText } from '../main-process-proxy'
 import { basename } from 'path'
@@ -632,11 +632,13 @@ export class FilterChangesList extends React.Component<
     const items: IMenuItem[] = [
       {
         label: __DARWIN__ ? 'Discard All Changes…' : 'Discard all changes…',
+        icon: getMenuIcon('undo'),
         action: this.onDiscardAllChanges,
         enabled: hasLocalChanges,
       },
       {
         label: hasStash ? confirmStashAllChangesLabel : stashAllChangesLabel,
+        icon: getMenuIcon('archive'),
         action: this.onStashChanges,
         enabled: hasLocalChanges && this.props.branch !== null && !hasConflicts,
       },
@@ -650,6 +652,7 @@ export class FilterChangesList extends React.Component<
   ): IMenuItem => {
     return {
       label: this.getDiscardChangesMenuItemLabel(paths),
+      icon: getMenuIcon('undo'),
       action: () => this.onDiscardChanges(paths),
     }
   }
@@ -659,6 +662,7 @@ export class FilterChangesList extends React.Component<
   ): IMenuItem => {
     return {
       label: CopyFilePathLabel,
+      icon: getMenuIcon('copy'),
       action: () => {
         const fullPath = Path.join(this.props.repository.path, file.path)
         writeClipboardText(fullPath)
@@ -671,6 +675,7 @@ export class FilterChangesList extends React.Component<
   ): IMenuItem => {
     return {
       label: CopyRelativeFilePathLabel,
+      icon: getMenuIcon('copy'),
       action: () => writeClipboardText(Path.normalize(file.path)),
     }
   }
@@ -680,6 +685,7 @@ export class FilterChangesList extends React.Component<
   ): IMenuItem => {
     return {
       label: CopySelectedPathsLabel,
+      icon: getMenuIcon('copy'),
       action: () => {
         const fullPaths = files.map(file =>
           Path.join(this.props.repository.path, file.path)
@@ -694,6 +700,7 @@ export class FilterChangesList extends React.Component<
   ): IMenuItem => {
     return {
       label: CopySelectedRelativePathsLabel,
+      icon: getMenuIcon('copy'),
       action: () => {
         const paths = files.map(file => Path.normalize(file.path))
         writeClipboardText(paths.join(EOL))
@@ -706,6 +713,7 @@ export class FilterChangesList extends React.Component<
   ): IMenuItem => {
     return {
       label: RevealInFileManagerLabel,
+      icon: getMenuIcon('fileDirectory'),
       action: () => revealInFileManager(this.props.repository, file.path),
       enabled: file.status.kind !== AppFileStatusKind.Deleted,
     }
@@ -723,6 +731,7 @@ export class FilterChangesList extends React.Component<
 
     return {
       label: openInExternalEditor,
+      icon: getMenuIcon('pencil'),
       action: () => {
         this.props.onOpenItemInExternalEditor(file.path)
       },
@@ -777,6 +786,7 @@ export class FilterChangesList extends React.Component<
         label: __DARWIN__
           ? 'Ignore File (Add to .gitignore)'
           : 'Ignore file (add to .gitignore)',
+        icon: getMenuIcon('diffRemoved'),
         action: () => this.props.onIgnoreFile(path),
         enabled,
       })
@@ -791,6 +801,7 @@ export class FilterChangesList extends React.Component<
             .join('/')}`
           return {
             label,
+            icon: getMenuIcon('fileDirectory'),
             action: () => this.props.onIgnoreFile(label),
           }
         })
@@ -799,6 +810,7 @@ export class FilterChangesList extends React.Component<
           label: __DARWIN__
             ? 'Ignore Folder (Add to .gitignore)'
             : 'Ignore folder (add to .gitignore)',
+          icon: getMenuIcon('diffRemoved'),
           submenu,
           enabled,
         })
@@ -808,6 +820,7 @@ export class FilterChangesList extends React.Component<
         label: __DARWIN__
           ? `Ignore ${paths.length} Selected Files (Add to .gitignore)`
           : `Ignore ${paths.length} selected files (add to .gitignore)`,
+        icon: getMenuIcon('diffRemoved'),
         action: () => {
           // Filter out any .gitignores that happens to be selected, ignoring
           // those doesn't make sense.
@@ -828,6 +841,7 @@ export class FilterChangesList extends React.Component<
           label: __DARWIN__
             ? `Ignore All ${extension} Files (Add to .gitignore)`
             : `Ignore all ${extension} files (add to .gitignore)`,
+          icon: getMenuIcon('diffRemoved'),
           action: () => this.props.onIgnorePattern(`*${extension}`),
         })
       })
@@ -839,6 +853,7 @@ export class FilterChangesList extends React.Component<
           label: __DARWIN__
             ? 'Include Selected Files'
             : 'Include selected files',
+          icon: getMenuIcon('plus'),
           action: () => {
             selectedFiles.map(file => this.props.onIncludeChanged(file, true))
           },
@@ -847,6 +862,7 @@ export class FilterChangesList extends React.Component<
           label: __DARWIN__
             ? 'Exclude Selected Files'
             : 'Exclude selected files',
+          icon: getMenuIcon('diffRemoved'),
           action: () => {
             selectedFiles.map(file => this.props.onIncludeChanged(file, false))
           },
@@ -870,6 +886,7 @@ export class FilterChangesList extends React.Component<
       this.getOpenInExternalEditorMenuItem(file, enabled),
       {
         label: OpenWithDefaultProgramLabel,
+        icon: getMenuIcon('fileCode'),
         action: () => this.props.onOpenItem(path),
         enabled: enabled && isSafeExtension,
       }
@@ -904,6 +921,7 @@ export class FilterChangesList extends React.Component<
       this.getOpenInExternalEditorMenuItem(file, enabled),
       {
         label: OpenWithDefaultProgramLabel,
+        icon: getMenuIcon('fileCode'),
         action: () => this.props.onOpenItem(path),
         enabled: enabled && isSafeExtension,
       }

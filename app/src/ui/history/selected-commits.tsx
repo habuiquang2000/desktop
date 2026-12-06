@@ -23,7 +23,7 @@ import { ThrottledScheduler } from '../lib/throttled-scheduler'
 
 import { Dispatcher } from '../dispatcher'
 import { Resizable } from '../resizable'
-import { showContextualMenu } from '../../lib/menu-item'
+import { showContextualMenu, getMenuIcon } from '../../lib/menu-item'
 
 import { FileList } from './file-list'
 import { SeamlessDiffSwitcher } from '../diff/seamless-diff-switcher'
@@ -409,26 +409,31 @@ export class SelectedCommits extends React.Component<
     const items: IMenuItem[] = [
       {
         label: RevealInFileManagerLabel,
+        icon: getMenuIcon('fileDirectory'),
         action: () => revealInFileManager(repository, file.path),
         enabled: fileExistsOnDisk,
       },
       {
         label: openInExternalEditor,
+        icon: getMenuIcon('pencil'),
         action: () => this.props.onOpenInExternalEditor(file.path),
         enabled: fileExistsOnDisk,
       },
       {
         label: OpenWithDefaultProgramLabel,
+        icon: getMenuIcon('fileCode'),
         action: () => this.onOpenItem(file.path),
         enabled: isSafeExtension && fileExistsOnDisk,
       },
       { type: 'separator' },
       {
         label: CopyFilePathLabel,
+        icon: getMenuIcon('copy'),
         action: () => writeClipboardText(fullPath),
       },
       {
         label: CopyRelativeFilePathLabel,
+        icon: getMenuIcon('copy'),
         action: () => writeClipboardText(Path.normalize(file.path)),
       },
       { type: 'separator' },
@@ -446,6 +451,7 @@ export class SelectedCommits extends React.Component<
 
     items.push({
       label: viewOnGitHubLabel,
+      icon: getMenuIcon('markGithub'),
       action: () => this.onViewOnGitHub(selectedCommits[0].sha, file),
       enabled:
         selectedCommits.length === 1 &&

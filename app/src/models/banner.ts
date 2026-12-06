@@ -140,4 +140,5 @@ export type Banner =
       readonly branch: string
       readonly message: string
       readonly url?: string
+      readonly onPullConflictToLocal?: () => void
     }

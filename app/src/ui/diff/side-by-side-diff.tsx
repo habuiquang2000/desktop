@@ -58,7 +58,7 @@ import {
   textDiffEquals,
   isRowChanged,
 } from './diff-helpers'
-import { showContextualMenu } from '../../lib/menu-item'
+import { showContextualMenu, getMenuIcon } from '../../lib/menu-item'
 import { getTokens } from './get-tokens'
 import { DiffSearchInput } from './diff-search-input'
 import {
@@ -1420,12 +1420,14 @@ export class SideBySideDiff extends React.Component<
     const items: IMenuItem[] = [
       {
         label: 'Copy',
+        icon: getMenuIcon('copy'),
         // When using role="copy", the enabled attribute is not taken into account.
         role: selectionLength > 0 ? 'copy' : undefined,
         enabled: selectionLength > 0,
       },
       {
         label: __DARWIN__ ? 'Select All' : 'Select all',
+        icon: getMenuIcon('checklist'),
         action: () => this.onSelectAll(),
       },
     ]
@@ -1467,6 +1469,7 @@ export class SideBySideDiff extends React.Component<
     showContextualMenu([
       {
         label: this.getDiscardLabel(range.type, 1),
+        icon: getMenuIcon('undo'),
         action: () => this.onDiscardChanges(diffLineNumber),
       },
     ])
@@ -1481,6 +1484,7 @@ export class SideBySideDiff extends React.Component<
     return this.diffToRestore === null
       ? {
           label: __DARWIN__ ? 'Expand Whole File' : 'Expand whole file',
+          icon: getMenuIcon('screenFull'),
           action: this.onExpandWholeFile,
           // If there is only one hunk that can't be expanded, disable this item
           enabled:
@@ -1491,6 +1495,7 @@ export class SideBySideDiff extends React.Component<
           label: __DARWIN__
             ? 'Collapse Expanded Lines'
             : 'Collapse expanded lines',
+          icon: getMenuIcon('screenNormal'),
           action: this.onCollapseExpandedLines,
         }
   }
@@ -1553,6 +1558,7 @@ export class SideBySideDiff extends React.Component<
     showContextualMenu([
       {
         label: this.getDiscardLabel(range.type, range.to - range.from + 1),
+        icon: getMenuIcon('undo'),
         action: () => this.onDiscardChanges(range.from, range.to),
       },
     ])

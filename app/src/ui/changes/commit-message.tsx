@@ -37,7 +37,7 @@ import { CommitWarning, CommitWarningIcon } from './commit-warning'
 import { LinkButton } from '../lib/link-button'
 import { CommitOptions, Foldout, FoldoutType } from '../../lib/app-state'
 import { IAvatarUser, getAvatarUserFromAuthor } from '../../models/avatar'
-import { showContextualMenu } from '../../lib/menu-item'
+import { showContextualMenu, getMenuIcon } from '../../lib/menu-item'
 import { Account, isEnterpriseAccount } from '../../models/account'
 import {
   CommitMessageAvatar,
@@ -1251,6 +1251,7 @@ export class CommitMessage extends React.Component<
   private getAddRemoveCoAuthorsMenuItem(): IMenuItem {
     return {
       label: this.toggleCoAuthorsText,
+      icon: getMenuIcon('person'),
       action: this.onToggleCoAuthors,
       enabled: this.props.repository.gitHubRepository !== null && !this.isBusy,
     }
@@ -1274,6 +1275,7 @@ export class CommitMessage extends React.Component<
       label: __DARWIN__
         ? 'Generate Commit Message with Copilot'
         : 'Generate commit message with Copilot',
+      icon: getMenuIcon('comment'),
       action: () => {
         if (this.isBusy) {
           return
@@ -1339,6 +1341,7 @@ export class CommitMessage extends React.Component<
       : 'Disable commit spellcheck'
     return {
       label: isEnabled ? disableLabel : enableLabel,
+      icon: getMenuIcon('checklist'),
       action: () => this.props.onCommitSpellcheckEnabledChanged(!isEnabled),
     }
   }

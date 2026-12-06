@@ -71,25 +71,11 @@
       align-items: center;
       width: 100%;
       padding: var(--spacing-half) var(--spacing);
-      border: none;
-      background: none;
-      text-align: left;
-      cursor: pointer;
-      color: var(--text-color);
-      gap: var(--spacing);
+      gap: var(--spacing-half);
       transition: background-color 0.1s ease;
 
       &:hover {
         background-color: var(--box-hover-background-color);
-      }
-
-      &:disabled {
-        cursor: default;
-        opacity: 0.65;
-
-        &:hover {
-          background-color: transparent;
-        }
       }
 
       &.is-active {
@@ -104,6 +90,25 @@
       &.is-switching {
         .remote-dropdown-item-name {
           color: var(--focus-color, #0969da);
+        }
+      }
+
+      .remote-dropdown-item-main {
+        display: flex;
+        align-items: center;
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        border: none;
+        background: none;
+        text-align: left;
+        cursor: pointer;
+        color: var(--text-color);
+        gap: var(--spacing);
+
+        &:disabled {
+          cursor: default;
+          opacity: 0.65;
         }
       }
 
@@ -160,6 +165,39 @@
 
       &:hover .remote-dropdown-switch-label {
         opacity: 1;
+      }
+
+      .remote-dropdown-item-actions {
+        display: flex;
+        align-items: center;
+        flex-shrink: 0;
+        gap: 4px;
+
+        .remote-dropdown-item-action-btn {
+          padding: 2px 6px;
+          border: var(--base-border);
+          border-radius: var(--border-radius);
+          background-color: var(--box-background-color);
+          color: var(--text-color);
+          font-size: var(--font-size-xs);
+          cursor: pointer;
+          line-height: 1.4;
+
+          &:hover:not(:disabled) {
+            background-color: var(--box-alt-background-color);
+            border-color: var(--focus-color, #0969da);
+          }
+
+          &:disabled {
+            cursor: default;
+            opacity: 0.65;
+          }
+
+          &.is-sync {
+            color: var(--focus-color, #0969da);
+            font-weight: var(--font-weight-semibold);
+          }
+        }
       }
     }
   }

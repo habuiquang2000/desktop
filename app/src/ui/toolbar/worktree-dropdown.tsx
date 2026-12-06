@@ -7,7 +7,7 @@ import { ToolbarDropdown, DropdownState } from './dropdown'
 import { FoldoutType, IConstrainedValue } from '../../lib/app-state'
 import { WorktreeEntry } from '../../models/worktree'
 import { WorktreeList } from '../worktrees/worktree-list'
-import { showContextualMenu, IMenuItem } from '../../lib/menu-item'
+import { showContextualMenu, IMenuItem, getMenuIcon } from '../../lib/menu-item'
 import { generateWorktreeContextMenuItems } from '../worktrees/worktree-list-item-context-menu'
 import { PopupType } from '../../models/popup'
 import { Resizable } from '../resizable'
@@ -115,6 +115,7 @@ export class WorktreeDropdown extends React.Component<
 
     const newWorktreeItem: IMenuItem = {
       label: __DARWIN__ ? 'New Worktree…' : 'New worktree…',
+      icon: getMenuIcon('plus'),
       action: this.onCreateNewWorktree,
     }
 

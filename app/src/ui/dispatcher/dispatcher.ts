@@ -2110,14 +2110,49 @@ export class Dispatcher {
   }
 
   /**
-   * Sync a fork repository's branch from its upstream repository.
-   * Calls GitHub's merge-upstream endpoint if available, and falls back to git.
+   * Fetch a specific remote in the repository without switching the active remote.
+   */
+  public async fetchRemote(
+    repository: Repository,
+    remote: IRemote
+  ): Promise<void> {
+    return this.appStore._fetchRemote(
+      repository,
+      remote,
+      FetchType.UserInitiatedTask
+    )
+  }
+
+  /**
+   * Sync a fork repository's branch from another remote (defaults to 'upstream').
+   * Calls GitHub's merge-upstream endpoint if available for 'upstream', and falls back to git.
    */
   public async syncForkFromUpstream(
     repository: Repository,
-    branchName?: string
+    branchName?: string,
+    sourceRemoteName?: string
   ): Promise<boolean> {
-    return this.appStore._syncForkFromUpstream(repository, branchName)
+    return this.appStore._syncForkFromUpstream(
+      repository,
+      branchName,
+      sourceRemoteName
+    )
+  }
+
+  /**
+   * Pull remote changes for a conflicted fork branch into the local
+   * working directory so merge conflicts can be resolved locally.
+   */
+  public async pullUpstreamConflictToLocal(
+    repository: Repository,
+    branchName: string,
+    sourceRemoteName?: string
+  ): Promise<boolean> {
+    return this.appStore._pullUpstreamConflictToLocal(
+      repository,
+      branchName,
+      sourceRemoteName
+    )
   }
 
   public async showUnknownAuthorsCommitWarning(

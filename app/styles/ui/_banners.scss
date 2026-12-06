@@ -22,6 +22,8 @@
 
   .contents {
     display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
     flex-wrap: nowrap;
     align-content: center;
     justify-content: left;
@@ -81,5 +83,23 @@
     height: auto;
     padding-top: var(--spacing-half);
     padding-bottom: var(--spacing-half);
+  }
+}
+
+#fork-update-failed-banner {
+  .contents {
+    gap: var(--spacing-half);
+  }
+
+  .banner-message {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .link-button-component {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 }

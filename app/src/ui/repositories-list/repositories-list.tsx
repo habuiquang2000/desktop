@@ -17,7 +17,7 @@ import { Dispatcher } from '../dispatcher'
 import { Button } from '../lib/button'
 import { Octicon } from '../octicons'
 import * as octicons from '../octicons/octicons.generated'
-import { showContextualMenu } from '../../lib/menu-item'
+import { showContextualMenu, getMenuIcon } from '../../lib/menu-item'
 import { IMenuItem } from '../../lib/menu-item'
 import { PopupType } from '../../models/popup'
 import { encodePathAsUrl } from '../../lib/path'
@@ -597,16 +597,19 @@ export class RepositoriesList extends React.Component<
     const items: IMenuItem[] = [
       {
         label: __DARWIN__ ? 'Clone Repository…' : 'Clone repository…',
+        icon: getMenuIcon('repoClone'),
         action: this.onCloneRepository,
       },
       {
         label: __DARWIN__ ? 'Create New Repository…' : 'Create new repository…',
+        icon: getMenuIcon('repo'),
         action: this.onCreateNewRepository,
       },
       {
         label: __DARWIN__
           ? 'Add Existing Repository…'
           : 'Add existing repository…',
+        icon: getMenuIcon('plus'),
         action: this.onAddExistingRepository,
       },
     ]

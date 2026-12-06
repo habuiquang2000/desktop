@@ -8,17 +8,20 @@ import { Octicon, OcticonSymbol, syncClockwise } from '../octicons'
 import * as octicons from '../octicons/octicons.generated'
 import { PopupType } from '../../models/popup'
 import { RepositorySettingsTab } from '../repository-settings/repository-settings'
-import { showContextualMenu, IMenuItem } from '../../lib/menu-item'
+import { showContextualMenu, IMenuItem, getMenuIcon } from '../../lib/menu-item'
 import { clipboard, shell } from 'electron'
 import { parseRemote } from '../../lib/remote-parsing'
 
 interface IRemoteDropdownItemProps {
   readonly remote: IRemote
+  readonly activeRemoteName: string | null
   readonly isActive: boolean
   readonly isOrigin: boolean
   readonly isSwitching?: boolean
   readonly isTarget?: boolean
   readonly onSelect: (remote: IRemote) => void
+  readonly onFetch: (remote: IRemote) => void
+  readonly onSyncFrom: (remote: IRemote) => void
 }
 
 class RemoteDropdownItem extends React.PureComponent<IRemoteDropdownItemProps> {
@@ -29,24 +32,61 @@ class RemoteDropdownItem extends React.PureComponent<IRemoteDropdownItemProps> {
     this.props.onSelect(this.props.remote)
   }
 
-  private onContextMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
+  private onFetchClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    if (this.props.isSwitching) {
+      return
+    }
+    this.props.onFetch(this.props.remote)
+  }
+
+  private onSyncFromClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    if (this.props.isSwitching) {
+      return
+    }
+    this.props.onSyncFrom(this.props.remote)
+  }
+
+  private onContextMenu = (event: React.MouseEvent<HTMLElement>) => {
     event.preventDefault()
     event.stopPropagation()
     const { remote, isActive } = this.props
     const parsed = parseRemote(remote.url)
     const items: IMenuItem[] = [
       {
-        label: __DARWIN__ ? 'Copy Remote URL' : 'Copy remote URL',
+        label: `Fetch ${remote.name}`,
+        icon: getMenuIcon('sync'),
         action: () => {
-          clipboard.writeText(remote.url)
+          this.props.onFetch(remote)
         },
       },
     ]
+
+    if (!isActive) {
+      items.push({
+        label: `Sync from ${remote.name}`,
+        icon: getMenuIcon('repoPull'),
+        action: () => {
+          this.props.onSyncFrom(remote)
+        },
+      })
+    }
+
+    items.push({ type: 'separator' })
+    items.push({
+      label: __DARWIN__ ? 'Copy Remote URL' : 'Copy remote URL',
+      icon: getMenuIcon('copy'),
+      action: () => {
+        clipboard.writeText(remote.url)
+      },
+    })
 
     if (parsed !== null) {
       const webUrl = `https://${parsed.hostname}/${parsed.owner}/${parsed.name}`
       items.push({
         label: __DARWIN__ ? 'View on GitHub' : 'View on GitHub',
+        icon: getMenuIcon('markGithub'),
         action: () => {
           shell.openExternal(webUrl)
         },
@@ -56,9 +96,8 @@ class RemoteDropdownItem extends React.PureComponent<IRemoteDropdownItemProps> {
     if (!isActive) {
       items.push({ type: 'separator' })
       items.push({
-        label: __DARWIN__
-          ? `Switch to ${remote.name}`
-          : `Switch to ${remote.name}`,
+        label: `Switch to ${remote.name}`,
+        icon: getMenuIcon('gitBranch'),
         action: () => {
           this.props.onSelect(remote)
         },
@@ -69,43 +108,85 @@ class RemoteDropdownItem extends React.PureComponent<IRemoteDropdownItemProps> {
   }
 
   public render() {
-    const { remote, isActive, isOrigin, isSwitching, isTarget } = this.props
+    const {
+      remote,
+      activeRemoteName,
+      isActive,
+      isOrigin,
+      isSwitching,
+      isTarget,
+    } = this.props
+    const currentRemoteLabel = activeRemoteName ?? 'origin'
+
     return (
-      <button
+      <div
         className={`remote-dropdown-item ${isActive ? 'is-active' : ''} ${
           isTarget ? 'is-switching' : ''
         }`}
-        onClick={this.onClick}
         onContextMenu={this.onContextMenu}
-        disabled={isSwitching}
-        type="button"
       >
-        <div className="remote-dropdown-item-icon">
-          {isTarget ? (
-            <Octicon className="spin" symbol={syncClockwise} />
-          ) : (
-            <Octicon symbol={octicons.server} />
-          )}
-        </div>
-        <div className="remote-dropdown-item-info">
-          <div className="remote-dropdown-item-name-row">
-            <span className="remote-dropdown-item-name">{remote.name}</span>
-            {isOrigin && (
-              <span className="remote-dropdown-primary-badge">Primary</span>
+        <button
+          className="remote-dropdown-item-main"
+          onClick={this.onClick}
+          disabled={isSwitching}
+          type="button"
+          title={
+            isActive
+              ? `Current remote: ${remote.name}`
+              : `Switch current remote to ${remote.name}`
+          }
+        >
+          <div className="remote-dropdown-item-icon">
+            {isTarget ? (
+              <Octicon className="spin" symbol={syncClockwise} />
+            ) : (
+              <Octicon symbol={octicons.server} />
             )}
           </div>
-          <span className="remote-dropdown-item-url">{remote.url}</span>
-        </div>
-        <div className="remote-dropdown-item-check">
-          {isTarget ? (
-            <Octicon className="spin" symbol={syncClockwise} />
-          ) : isActive ? (
-            <Octicon symbol={octicons.check} />
-          ) : (
-            <span className="remote-dropdown-switch-label">Switch</span>
+          <div className="remote-dropdown-item-info">
+            <div className="remote-dropdown-item-name-row">
+              <span className="remote-dropdown-item-name">{remote.name}</span>
+              {isOrigin && (
+                <span className="remote-dropdown-primary-badge">Primary</span>
+              )}
+            </div>
+            <span className="remote-dropdown-item-url">{remote.url}</span>
+          </div>
+          <div className="remote-dropdown-item-check">
+            {isTarget ? (
+              <Octicon className="spin" symbol={syncClockwise} />
+            ) : isActive ? (
+              <Octicon symbol={octicons.check} />
+            ) : (
+              <span className="remote-dropdown-switch-label">Switch</span>
+            )}
+          </div>
+        </button>
+        <div className="remote-dropdown-item-actions">
+          <button
+            className="remote-dropdown-item-action-btn"
+            onClick={this.onFetchClick}
+            disabled={isSwitching}
+            type="button"
+            title={`Fetch ${remote.name} (stay on ${currentRemoteLabel})`}
+            aria-label={`Fetch ${remote.name}`}
+          >
+            Fetch
+          </button>
+          {!isActive && (
+            <button
+              className="remote-dropdown-item-action-btn is-sync"
+              onClick={this.onSyncFromClick}
+              disabled={isSwitching}
+              type="button"
+              title={`Sync current branch from ${remote.name} into ${currentRemoteLabel}`}
+              aria-label={`Sync from ${remote.name}`}
+            >
+              Sync
+            </button>
           )}
         </div>
-      </button>
+      </div>
     )
   }
 }
@@ -228,6 +309,36 @@ export class RemoteDropdown extends React.Component<
     })
   }
 
+  private onFetchRemote = async (targetRemote: IRemote) => {
+    if (this.props.disabled || this.isSwitching || this.state.isSyncingFork) {
+      return
+    }
+
+    this.props.dispatcher.closeFoldout(FoldoutType.Remote)
+    await this.props.dispatcher.fetchRemote(this.props.repository, targetRemote)
+  }
+
+  private onSyncFromRemote = async (targetRemote: IRemote) => {
+    if (this.props.disabled || this.isSwitching || this.state.isSyncingFork) {
+      return
+    }
+
+    this.props.dispatcher.closeFoldout(FoldoutType.Remote)
+    this.setState({ isSyncingFork: true })
+
+    try {
+      await this.props.dispatcher.syncForkFromUpstream(
+        this.props.repository,
+        undefined,
+        targetRemote.name
+      )
+    } finally {
+      if (this.isComponentMounted) {
+        this.setState({ isSyncingFork: false })
+      }
+    }
+  }
+
   private onSyncFork = async () => {
     if (this.props.disabled || this.isSwitching || this.state.isSyncingFork) {
       return
@@ -290,6 +401,7 @@ export class RemoteDropdown extends React.Component<
         label: __DARWIN__
           ? 'Sync Fork from Upstream'
           : 'Sync fork from upstream',
+        icon: getMenuIcon('sync'),
         action: this.onSyncFork,
       })
 
@@ -298,6 +410,7 @@ export class RemoteDropdown extends React.Component<
           label: __DARWIN__
             ? 'Open Sync Fork on GitHub'
             : 'Open sync fork on GitHub',
+          icon: getMenuIcon('markGithub'),
           action: this.onOpenSyncForkOnGitHub,
         })
       }
@@ -308,6 +421,7 @@ export class RemoteDropdown extends React.Component<
     if (remote !== null) {
       items.push({
         label: __DARWIN__ ? 'Copy Remote URL' : 'Copy remote URL',
+        icon: getMenuIcon('copy'),
         action: () => {
           clipboard.writeText(remote.url)
         },
@@ -323,6 +437,7 @@ export class RemoteDropdown extends React.Component<
       if (gitHubUrl !== null) {
         items.push({
           label: __DARWIN__ ? 'View on GitHub' : 'View on GitHub',
+          icon: getMenuIcon('markGithub'),
           action: () => {
             this.props.dispatcher.openInBrowser(gitHubUrl)
           },
@@ -334,6 +449,7 @@ export class RemoteDropdown extends React.Component<
 
     items.push({
       label: __DARWIN__ ? 'Repository Settings…' : 'Repository settings…',
+      icon: getMenuIcon('gear'),
       action: () => {
         this.props.dispatcher.showPopup({
           type: PopupType.RepositorySettings,
@@ -391,11 +507,14 @@ export class RemoteDropdown extends React.Component<
               <RemoteDropdownItem
                 key={r.name}
                 remote={r}
+                activeRemoteName={activeRemoteName}
                 isActive={r.name === activeRemoteName}
                 isOrigin={r.name === 'origin'}
-                isSwitching={isSwitching}
+                isSwitching={isSwitching || isSyncingFork}
                 isTarget={isSwitching && r.name === targetRemoteName}
                 onSelect={this.onSelectRemote}
+                onFetch={this.onFetchRemote}
+                onSyncFrom={this.onSyncFromRemote}
               />
             ))
           )}

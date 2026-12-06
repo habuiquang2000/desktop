@@ -25,6 +25,7 @@ import { OSVersionNoLongerSupportedBanner } from './os-version-no-longer-support
 interface IForkUpdateFailedBannerProps {
   readonly message: string
   readonly url?: string
+  readonly onPullConflictToLocal?: () => void
   readonly dispatcher: Dispatcher
   readonly onDismissed: () => void
 }
@@ -36,17 +37,27 @@ class ForkUpdateFailedBanner extends React.Component<IForkUpdateFailedBannerProp
     }
   }
 
+  private onPullConflictToLocal = () => {
+    this.props.onPullConflictToLocal?.()
+  }
+
   public render() {
-    const { message, url, onDismissed } = this.props
+    const { message, url, onPullConflictToLocal, onDismissed } = this.props
     return (
-      <BannerUI key="fork-update-failed" onDismissed={onDismissed}>
-        {message}
-        {url && (
-          <>
-            {' '}
-            <LinkButton onClick={this.onOpenUrl}>Open on GitHub</LinkButton>
-          </>
+      <BannerUI
+        id="fork-update-failed-banner"
+        key="fork-update-failed"
+        onDismissed={onDismissed}
+      >
+        <span className="banner-message" title={message}>
+          {message}
+        </span>
+        {onPullConflictToLocal && (
+          <LinkButton onClick={this.onPullConflictToLocal}>
+            Pull conflict to local
+          </LinkButton>
         )}
+        {url && <LinkButton onClick={this.onOpenUrl}>Open on GitHub</LinkButton>}
       </BannerUI>
     )
   }
@@ -234,6 +245,7 @@ export function renderBanner(
           key="fork-update-failed"
           message={banner.message}
           url={banner.url}
+          onPullConflictToLocal={banner.onPullConflictToLocal}
           dispatcher={dispatcher}
           onDismissed={onDismissed}
         />

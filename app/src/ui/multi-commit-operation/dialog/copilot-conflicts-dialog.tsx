@@ -23,7 +23,7 @@ import {
 } from '../../../lib/copilot-conflict-resolution'
 import { IConflictResolutionModelDisplay } from '../../../lib/copilot/conflict-resolution-model'
 import { formatReasoningEffort } from '../../../lib/stores/copilot-store'
-import { showContextualMenu, IMenuItem } from '../../../lib/menu-item'
+import { showContextualMenu, IMenuItem, getMenuIcon } from '../../../lib/menu-item'
 import { OkCancelButtonGroup } from '../../dialog/ok-cancel-button-group'
 import { Button } from '../../lib/button'
 import { Octicon } from '../../octicons'
@@ -218,6 +218,7 @@ export class CopilotConflictsDialog extends React.Component<
     if (resolvedExternalEditor !== null) {
       items.push({
         label: `Open in ${resolvedExternalEditor}`,
+        icon: getMenuIcon('pencil'),
         action: () => this.props.openFileInExternalEditor(absolutePath),
       })
     }
@@ -225,10 +226,12 @@ export class CopilotConflictsDialog extends React.Component<
     items.push(
       {
         label: OpenWithDefaultProgramLabel,
+        icon: getMenuIcon('fileCode'),
         action: () => openFile(absolutePath, dispatcher),
       },
       {
         label: RevealInFileManagerLabel,
+        icon: getMenuIcon('fileDirectory'),
         action: () => revealInFileManager(repository, path),
       }
     )

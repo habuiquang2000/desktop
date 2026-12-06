@@ -8,7 +8,7 @@ import { Dispatcher } from '../dispatcher'
 import { openFile } from '../lib/open-file'
 import { Resizable } from '../resizable'
 import { FileList } from '../history/file-list'
-import { IMenuItem, showContextualMenu } from '../../lib/menu-item'
+import { IMenuItem, showContextualMenu, getMenuIcon } from '../../lib/menu-item'
 import { pathExists } from '../../lib/path-exists'
 import {
   CopyFilePathLabel,
@@ -185,26 +185,31 @@ export class PullRequestFilesChanged extends React.Component<
     const items: IMenuItem[] = [
       {
         label: RevealInFileManagerLabel,
+        icon: getMenuIcon('fileDirectory'),
         action: () => revealInFileManager(repository, file.path),
         enabled: fileExistsOnDisk,
       },
       {
         label: openInExternalEditor,
+        icon: getMenuIcon('pencil'),
         action: () => dispatcher.openInExternalEditor(fullPath),
         enabled: fileExistsOnDisk,
       },
       {
         label: OpenWithDefaultProgramLabel,
+        icon: getMenuIcon('fileCode'),
         action: () => this.onOpenFile(file.path),
         enabled: isSafeExtension && fileExistsOnDisk,
       },
       { type: 'separator' },
       {
         label: CopyFilePathLabel,
+        icon: getMenuIcon('copy'),
         action: () => writeClipboardText(fullPath),
       },
       {
         label: CopyRelativeFilePathLabel,
+        icon: getMenuIcon('copy'),
         action: () => writeClipboardText(Path.normalize(file.path)),
       },
       { type: 'separator' },
@@ -217,6 +222,7 @@ export class PullRequestFilesChanged extends React.Component<
 
     items.push({
       label: `View on GitHub${isEnterprise ? ' Enterprise' : ''}`,
+      icon: getMenuIcon('markGithub'),
       action: () => this.onViewOnGitHub(file),
       enabled: nonLocalCommitSHA !== null && gitHubRepository !== null,
     })

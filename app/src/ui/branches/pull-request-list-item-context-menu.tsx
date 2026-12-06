@@ -1,4 +1,4 @@
-import { IMenuItem } from '../../lib/menu-item'
+import { IMenuItem, getMenuIcon } from '../../lib/menu-item'
 
 interface IPullRequestContextMenuConfig {
   onViewPullRequestOnGitHub?: () => void
@@ -14,6 +14,7 @@ export function generatePullRequestContextMenuItems(
   if (onViewPullRequestOnGitHub !== undefined) {
     items.push({
       label: 'View Pull Request on GitHub',
+      icon: getMenuIcon('gitPullRequest'),
       action: () => onViewPullRequestOnGitHub(),
     })
   }
@@ -23,6 +24,7 @@ export function generatePullRequestContextMenuItems(
       label: __DARWIN__
         ? 'Checkout in New Worktree…'
         : 'Checkout in new worktree…',
+      icon: getMenuIcon('plus'),
       action: () => onCheckoutInNewWorktree(),
     })
   }

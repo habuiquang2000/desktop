@@ -10,7 +10,7 @@ import {
 import { join } from 'path'
 import { Repository } from '../../../models/repository'
 import { Dispatcher } from '../../dispatcher'
-import { showContextualMenu } from '../../../lib/menu-item'
+import { showContextualMenu, getMenuIcon } from '../../../lib/menu-item'
 import { Octicon } from '../../octicons'
 import * as octicons from '../../octicons/octicons.generated'
 import { PathText } from '../path-text'
@@ -410,10 +410,12 @@ const makeMarkerConflictDropdownClickHandler = (
     const items: IMenuItem[] = [
       {
         label: OpenWithDefaultProgramLabel,
+        icon: getMenuIcon('fileCode'),
         action: () => openFile(absoluteFilePath, dispatcher),
       },
       {
         label: RevealInFileManagerLabel,
+        icon: getMenuIcon('fileDirectory'),
         action: () => revealInFileManager(repository, relativeFilePath),
       },
       {
@@ -446,6 +448,7 @@ function getManualResolutionMenuItems(
   return [
     {
       label: getLabelForManualResolutionOption(status.entry.us, ourBranch),
+      icon: getMenuIcon('gitCommit'),
       action: () =>
         dispatcher.updateManualConflictResolution(
           repository,
@@ -456,6 +459,7 @@ function getManualResolutionMenuItems(
 
     {
       label: getLabelForManualResolutionOption(status.entry.them, theirBranch),
+      icon: getMenuIcon('gitBranch'),
       action: () =>
         dispatcher.updateManualConflictResolution(
           repository,
