@@ -12,6 +12,20 @@ import { showContextualMenu, IMenuItem, getMenuIcon } from '../../lib/menu-item'
 import { clipboard, shell } from 'electron'
 import { parseRemote } from '../../lib/remote-parsing'
 
+function getRemoteWebUrl(
+  remote: IRemote | null,
+  repository: Repository
+): string | null {
+  if (remote !== null) {
+    const parsedRemote = parseRemote(remote.url)
+    return parsedRemote !== null
+      ? `https://${parsedRemote.hostname}/${parsedRemote.owner}/${parsedRemote.name}`
+      : null
+  }
+
+  return repository.gitHubRepository?.htmlURL ?? null
+}
+
 interface IRemoteDropdownItemProps {
   readonly remote: IRemote
   readonly activeRemoteName: string | null
@@ -357,17 +371,11 @@ export class RemoteDropdown extends React.Component<
   }
 
   private onViewOnGitHub = () => {
-    if (this.props.disabled || this.isSwitching) {
+    if (this.props.disabled || this.isSwitching || this.state.isSyncingFork) {
       return
     }
 
-    const { remote, repository } = this.props
-    const parsedRemote = remote ? parseRemote(remote.url) : null
-    const gitHubUrl =
-      repository.gitHubRepository?.htmlURL ??
-      (parsedRemote
-        ? `https://${parsedRemote.hostname}/${parsedRemote.owner}/${parsedRemote.name}`
-        : null)
+    const gitHubUrl = getRemoteWebUrl(this.props.remote, this.props.repository)
 
     if (gitHubUrl !== null) {
       this.props.dispatcher.closeFoldout(FoldoutType.Remote)
@@ -427,12 +435,7 @@ export class RemoteDropdown extends React.Component<
         },
       })
 
-      const parsedRemote = parseRemote(remote.url)
-      const gitHubUrl =
-        repository.gitHubRepository?.htmlURL ??
-        (parsedRemote
-          ? `https://${parsedRemote.hostname}/${parsedRemote.owner}/${parsedRemote.name}`
-          : null)
+      const gitHubUrl = getRemoteWebUrl(remote, repository)
 
       if (gitHubUrl !== null) {
         items.push({
@@ -482,12 +485,7 @@ export class RemoteDropdown extends React.Component<
       remotes.some(r => r.name === 'upstream') ||
       repository.gitHubRepository?.fork === true
 
-    const parsedRemote = remote ? parseRemote(remote.url) : null
-    const gitHubUrl =
-      repository.gitHubRepository?.htmlURL ??
-      (parsedRemote
-        ? `https://${parsedRemote.hostname}/${parsedRemote.owner}/${parsedRemote.name}`
-        : null)
+    const gitHubUrl = getRemoteWebUrl(remote, repository)
 
     return (
       <div className="remote-dropdown-foldout">

@@ -466,6 +466,12 @@ import {
   useExternalCredentialHelper,
   useExternalCredentialHelperDefault,
 } from '../trampoline/use-external-credential-helper'
+import {
+  deleteGenericCredential,
+  IGenericGitAccountSummary,
+  listGenericGitAccounts,
+  setGenericCredential,
+} from '../generic-git-auth'
 import { IOAuthAction } from '../parse-app-url'
 import {
   ICustomIntegration,
@@ -657,6 +663,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
   private readonly assistedCommits: AssistedCommitCoordinator
 
   private accounts: ReadonlyArray<Account> = new Array<Account>()
+  private genericGitAccounts: ReadonlyArray<IGenericGitAccountSummary> = []
   private activeAccountIdentity: IAccountIdentity | null = null
   private repositories: ReadonlyArray<Repository> = new Array<Repository>()
   private recentRepositories: ReadonlyArray<number> = new Array<number>()
@@ -1426,6 +1433,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
 
     return {
       accounts: this.accounts,
+      genericGitAccounts: this.genericGitAccounts,
       activeAccount: this.getActiveAccount(),
       repositories,
       recentRepositories: this.recentRepositories,
@@ -2756,6 +2764,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
     })
 
     this.accounts = accounts
+    this.genericGitAccounts = listGenericGitAccounts()
     this.setRepositories(repositories)
     this.statsStore.setUsesShortLivedToken(
       accounts.some(account => this.accountsStore.isRefreshable(account))
@@ -3841,6 +3850,10 @@ export class AppStore extends TypedBaseStore<IAppState> {
         includingStatus: true,
         clearPartialState: false,
       })
+    } else if (selectedSection === RepositorySectionTab.Search) {
+      // Search section runs on-demand when the user enters a query
+    } else {
+      assertNever(selectedSection, `Unknown section: ${selectedSection}`)
     }
 
     if (forceButtonFocus) {
@@ -4715,6 +4728,8 @@ export class AppStore extends TypedBaseStore<IAppState> {
         includingStatus: false,
         clearPartialState: false,
       })
+    } else if (section === RepositorySectionTab.Search) {
+      refreshSectionPromise = Promise.resolve()
     } else {
       return assertNever(section, `Unknown section: ${section}`)
     }
@@ -9938,6 +9953,34 @@ export class AppStore extends TypedBaseStore<IAppState> {
   }
 
   /** This shouldn't be called directly. See 'Dispatcher'. */
+  public async _saveGenericGitAccount(
+    endpoint: string,
+    username: string,
+    password: string
+  ): Promise<IGenericGitAccountSummary> {
+    await setGenericCredential(endpoint, username, password)
+    this.genericGitAccounts = listGenericGitAccounts()
+    this.emitUpdate()
+    return { endpoint, username }
+  }
+
+  /** This shouldn't be called directly. See 'Dispatcher'. */
+  public async _removeGenericGitAccount(
+    endpoint: string,
+    username: string
+  ): Promise<void> {
+    await deleteGenericCredential(endpoint, username)
+    this.genericGitAccounts = listGenericGitAccounts()
+    this.emitUpdate()
+  }
+
+  /** This shouldn't be called directly. See 'Dispatcher'. */
+  public _refreshGenericGitAccounts(): void {
+    this.genericGitAccounts = listGenericGitAccounts()
+    this.emitUpdate()
+  }
+
+  /** This shouldn't be called directly. See 'Dispatcher'. */
   public async _signOutAccount(account: Account): Promise<void> {
     const repositories = await this.repositoriesStore.getAll()
     const repositoryCount = repositories.filter(r =>
@@ -10143,7 +10186,11 @@ export class AppStore extends TypedBaseStore<IAppState> {
     const account = getAccountForRepository(this.accounts, repository)
 
     // Attempt 1: GitHub API (only applies to the parent 'upstream' remote)
-    if (sourceRemoteName === 'upstream' && ghRepo !== null && account !== null) {
+    if (
+      sourceRemoteName === 'upstream' &&
+      ghRepo !== null &&
+      account !== null
+    ) {
       try {
         const api = API.fromAccount(account)
         const result = await api.syncForkBranch(
@@ -10378,7 +10425,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
             this._setBanner({
               type: BannerType.ForkUpdateFailed,
               branch: targetBranch,
-              message: `Merge conflict between ${targetRemote.name} and local '${targetBranch}'. Please resolve conflicts and commit the merge.${
+              message: `Merge conflict between ${
+                targetRemote.name
+              } and local '${targetBranch}'. Please resolve conflicts and commit the merge.${
                 stashedBranchName !== null
                   ? ' Your uncommitted changes were stashed.'
                   : ''
@@ -10397,7 +10446,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
           this._setBanner({
             type: BannerType.ForkUpdateFailed,
             branch: targetBranch,
-            message: `Merge conflict between ${sourceRemote.name} and local '${targetBranch}'. Please resolve conflicts and commit the merge.${
+            message: `Merge conflict between ${
+              sourceRemote.name
+            } and local '${targetBranch}'. Please resolve conflicts and commit the merge.${
               stashedBranchName !== null
                 ? ' Your uncommitted changes were stashed.'
                 : ''
@@ -10454,9 +10505,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
       this._setBanner({
         type: BannerType.ForkUpdateFailed,
         branch: targetBranch,
-        message: `Failed to sync ${targetBranch} from ${sourceRemote.name}: ${this.formatForkSyncGitError(
-          gitErr
-        )}`,
+        message: `Failed to sync ${targetBranch} from ${
+          sourceRemote.name
+        }: ${this.formatForkSyncGitError(gitErr)}`,
         url: ghRepo?.htmlURL ?? undefined,
       })
       return false

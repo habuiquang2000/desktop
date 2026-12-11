@@ -5,7 +5,10 @@ import * as React from 'react'
 import { BranchAlreadyUpToDate } from '../../../src/ui/banners/branch-already-up-to-date-banner'
 import { Banner } from '../../../src/ui/banners/banner'
 import { CherryPickUndone } from '../../../src/ui/banners/cherry-pick-undone'
+import { renderBanner } from '../../../src/ui/banners/render-banner'
 import { SuccessBanner } from '../../../src/ui/banners/success-banner'
+import { BannerType } from '../../../src/models/banner'
+import { Dispatcher } from '../../../src/ui/dispatcher'
 import {
   advanceTimersBy,
   enableTestTimers,
@@ -142,5 +145,51 @@ describe('banner surfaces', () => {
       )
     )
     assert.ok(screen.getByText('release'))
+  })
+
+  it('renders fork update failed banner with pull conflict to local and open on GitHub actions', () => {
+    let pulledToLocal = 0
+    let openedUrl: string | null = null
+
+    const dispatcher = {
+      openInBrowser(url: string) {
+        openedUrl = url
+      },
+    } as unknown as Dispatcher
+
+    const view = render(
+      renderBanner(
+        {
+          type: BannerType.ForkUpdateFailed,
+          branch: 'development',
+          message:
+            "Merge conflict between upstream and origin for 'development'. Please resolve conflicts.",
+          url: 'https://github.com/example/desktop',
+          onPullConflictToLocal: () => {
+            pulledToLocal++
+          },
+        },
+        dispatcher,
+        () => {}
+      )
+    )
+
+    const banner = view.container.querySelector('#fork-update-failed-banner')
+    const messageEl = view.container.querySelector('.banner-message')
+    assert.notEqual(banner, null)
+    assert.notEqual(messageEl, null)
+
+    const pullButton = screen.getByRole('button', {
+      name: 'Pull conflict to local',
+    })
+    const openButton = screen.getByRole('button', {
+      name: 'Open on GitHub',
+    })
+
+    fireEvent.click(pullButton)
+    fireEvent.click(openButton)
+
+    assert.equal(pulledToLocal, 1)
+    assert.equal(openedUrl, 'https://github.com/example/desktop')
   })
 })

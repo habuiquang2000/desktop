@@ -46,7 +46,15 @@ import { TitleBar, ZoomInfo, FullScreenInfo } from './window'
 
 import { RepositoriesList } from './repositories-list'
 import { Resizable } from './resizable'
-import { DraggablePanelBar } from './popout'
+import {
+  DetachedPanel,
+  DockSide,
+  DockZone,
+  DockZoneOverlay,
+  DraggablePanelBar,
+  loadPanelDockSide,
+  savePanelDockSide,
+} from './popout'
 import { RepositoryView } from './repository'
 import { RenameBranch } from './rename-branch'
 import { DeleteBranch, DeleteRemoteBranch } from './delete-branch'
@@ -107,7 +115,10 @@ import { ConfirmRemoveRepository } from './remove-repository'
 import { TermsAndConditions } from './terms-and-conditions'
 import { PushBranchCommits } from './branches'
 import { CLIInstalled } from './cli-installed'
-import { GenericGitAuthentication } from './generic-git-auth'
+import {
+  GenericGitAccountSignIn,
+  GenericGitAuthentication,
+} from './generic-git-auth'
 import { ShellError } from './shell'
 import { InitializeLFS, AttributeMismatch } from './lfs'
 import { UpstreamAlreadyExists } from './upstream-already-exists'
@@ -232,6 +243,7 @@ import { AddWorktreeDialog } from './worktrees/add-worktree-dialog'
 import { CustomScriptOutputDialog } from './custom-scripts/custom-script-output-dialog'
 import { EditCustomScriptDialog } from './custom-scripts/edit-custom-script-dialog'
 import { QuickSearchCommandDialog } from './custom-scripts/quick-search-command-dialog'
+import { QuickOpenDialog } from './quick-open/quick-open-dialog'
 import { RenameWorktreeDialog } from './worktrees/rename-worktree-dialog'
 import { DeleteWorktreeDialog } from './worktrees/delete-worktree-dialog'
 import { DeleteWorktreeFailedDialog } from './worktrees/delete-worktree-failed-dialog'
@@ -307,6 +319,15 @@ export class App extends React.Component<IAppProps, IAppState> {
   private getOnPopupDismissedFn = memoizeOne((popupId: number) => {
     return () => this.onPopupDismissed(popupId)
   })
+
+  private repositoryListDetached = false
+  private repositoryListPosition:
+    | { readonly x: number; readonly y: number }
+    | undefined = undefined
+  private repositoryListDockSide: DockSide = loadPanelDockSide(
+    'repositories',
+    'left'
+  )
 
   public constructor(props: IAppProps) {
     super(props)
@@ -478,6 +499,10 @@ export class App extends React.Component<IAppProps, IAppState> {
         return this.showChanges(true)
       case 'show-history':
         return this.showHistory(true)
+      case 'show-search':
+        return this.showSearch()
+      case 'quick-open':
+        return this.showQuickOpen()
       case 'choose-repository':
         return this.chooseRepository()
       case 'add-local-repository':
@@ -938,6 +963,30 @@ export class App extends React.Component<IAppProps, IAppState> {
     if (shouldFocusHistory) {
       this.repositoryViewRef.current?.setFocusHistoryNeeded()
     }
+  }
+
+  private showSearch = async (initialQuery?: string) => {
+    const state = this.state.selectedState
+    if (state == null || state.type !== SelectionType.Repository) {
+      return
+    }
+
+    this.props.dispatcher.closeCurrentFoldout()
+
+    await this.props.dispatcher.changeRepositorySection(
+      state.repository,
+      RepositorySectionTab.Search
+    )
+
+    this.repositoryViewRef.current?.setFocusSearchNeeded(initialQuery)
+  }
+
+  private showQuickOpen = (initialQuery?: string) => {
+    this.props.dispatcher.closeCurrentFoldout()
+    this.props.dispatcher.showPopup({
+      type: PopupType.QuickOpen,
+      initialQuery,
+    })
   }
 
   private async showChanges(shouldFocusChanges: boolean) {
@@ -1772,6 +1821,40 @@ export class App extends React.Component<IAppProps, IAppState> {
             onDismissed={onPopupDismissedFn}
           />
         )
+      case PopupType.QuickOpen: {
+        const selectedState = this.state.selectedState
+        const selectedRepository =
+          selectedState?.type === SelectionType.Repository ||
+          selectedState?.type === SelectionType.CloningRepository
+            ? selectedState.repository
+            : null
+        const branchesState =
+          selectedState?.type === SelectionType.Repository
+            ? selectedState.state.branchesState
+            : null
+
+        return (
+          <QuickOpenDialog
+            key="quick-open"
+            repositories={this.state.repositories}
+            recentRepositories={this.state.recentRepositories}
+            selectedRepository={selectedRepository}
+            repositorySearchHistory={this.state.repositorySearchHistory}
+            branches={branchesState?.allBranches ?? []}
+            currentBranch={
+              branchesState?.tip.kind === TipState.Valid
+                ? branchesState.tip.branch
+                : null
+            }
+            isRepositoryListDocked={this.state.isRepositoryListDocked}
+            dispatcher={this.props.dispatcher}
+            onDismissed={onPopupDismissedFn}
+            onOpenSearchInFiles={this.showSearch}
+            onToggleDockRepositoryList={this.onToggleDockRepositoryList}
+            initialQuery={popup.initialQuery}
+          />
+        )
+      }
       case PopupType.ConfirmDiscardChanges:
         const showSetting =
           popup.showDiscardChangesSetting === undefined
@@ -1822,6 +1905,7 @@ export class App extends React.Component<IAppProps, IAppState> {
             initialSelectedTab={popup.initialSelectedTab}
             dispatcher={this.props.dispatcher}
             accounts={this.state.accounts}
+            genericGitAccounts={this.state.genericGitAccounts}
             confirmRepositoryRemoval={
               this.state.askForConfirmationOnRepositoryRemoval
             }
@@ -2171,6 +2255,30 @@ export class App extends React.Component<IAppProps, IAppState> {
             onSave={popup.onSubmit}
           />
         )
+      case PopupType.GenericGitAccountSignIn: {
+        const onSave = async (
+          endpoint: string,
+          username: string,
+          password: string
+        ) => {
+          const saved = await this.props.dispatcher.saveGenericGitAccount(
+            endpoint,
+            username,
+            password
+          )
+          popup.onComplete?.(saved)
+        }
+
+        return (
+          <GenericGitAccountSignIn
+            key="generic-git-account-sign-in"
+            initialEndpoint={popup.initialEndpoint}
+            // eslint-disable-next-line react/jsx-no-bind
+            onSave={onSave}
+            onDismiss={onPopupDismissedFn}
+          />
+        )
+      }
       case PopupType.ExternalEditorFailed:
         const openPreferences = popup.openPreferences
         const suggestDefaultEditor = popup.suggestDefaultEditor
@@ -3512,10 +3620,31 @@ export class App extends React.Component<IAppProps, IAppState> {
 
   private onToggleDockRepositoryList = () => {
     const isDocked = !this.state.isRepositoryListDocked
+    this.repositoryListDetached = false
+    this.repositoryListPosition = undefined
     this.props.dispatcher.setRepositoryListDocked(isDocked)
     if (isDocked) {
       this.props.dispatcher.closeFoldout(FoldoutType.Repository)
     }
+  }
+
+  private onDetachRepositoryList = (screenX?: number, screenY?: number) => {
+    this.repositoryListDetached = true
+    this.repositoryListPosition =
+      screenX !== undefined && screenY !== undefined
+        ? { x: screenX, y: screenY }
+        : undefined
+    this.forceUpdate()
+  }
+
+  private onReattachRepositoryList = (dockZone?: DockZone) => {
+    if (dockZone === 'left' || dockZone === 'right') {
+      this.repositoryListDockSide = dockZone
+      savePanelDockSide('repositories', dockZone)
+    }
+    this.repositoryListDetached = false
+    this.repositoryListPosition = undefined
+    this.forceUpdate()
   }
 
   private handleDockedRepositoryListResize = (width: number) => {
@@ -3534,27 +3663,43 @@ export class App extends React.Component<IAppProps, IAppState> {
     const width = clamp(this.state.dockedRepositoryListWidth)
 
     return (
-      <Resizable
-        id="docked-repository-list-sidebar"
-        width={width}
-        maximumWidth={this.state.dockedRepositoryListWidth.max}
-        minimumWidth={this.state.dockedRepositoryListWidth.min}
-        onReset={this.handleDockedRepositoryListWidthReset}
-        onResize={this.handleDockedRepositoryListResize}
-        description="Docked repository list"
+      <DetachedPanel
+        id="repositories"
+        title="Repositories"
+        isDetached={this.repositoryListDetached}
+        onReattach={this.onReattachRepositoryList}
+        initialPosition={this.repositoryListPosition}
+        allowedDockZones={['left', 'right', 'center']}
+        icon={octicons.repo}
+        placeholderDescription="Repositories list is popped out in a separate floating window."
+        className={classNames('docked-repositories-panel', {
+          'dock-right': this.repositoryListDockSide === 'right',
+        })}
       >
-        <DraggablePanelBar
-          label="Repository List"
-          onDragOut={this.onToggleDockRepositoryList}
-          className="docked-panel-bar"
+        <Resizable
+          id="docked-repository-list-sidebar"
+          width={width}
+          maximumWidth={this.state.dockedRepositoryListWidth.max}
+          minimumWidth={this.state.dockedRepositoryListWidth.min}
+          onReset={this.handleDockedRepositoryListWidthReset}
+          onResize={this.handleDockedRepositoryListResize}
+          description="Docked repository list"
         >
-          <div className="docked-panel-title">
-            <Octicon symbol={octicons.repo} />
-            <span>Repositories</span>
-          </div>
-        </DraggablePanelBar>
-        {this.renderRepositoryList(true)}
-      </Resizable>
+          <DraggablePanelBar
+            panelId="repositories"
+            label="Repositories"
+            onDragOut={this.onDetachRepositoryList}
+            allowedDockZones={['left', 'right', 'center']}
+            className="docked-panel-bar"
+          >
+            <div className="docked-panel-title">
+              <Octicon symbol={octicons.repo} />
+              <span>Repositories</span>
+            </div>
+          </DraggablePanelBar>
+          {this.renderRepositoryList(true)}
+        </Resizable>
+      </DetachedPanel>
     )
   }
 
@@ -3572,6 +3717,7 @@ export class App extends React.Component<IAppProps, IAppState> {
         </div>
         {this.renderPopups()}
         {this.renderDragElement()}
+        <DockZoneOverlay />
       </div>
     )
   }
@@ -3909,9 +4055,7 @@ export class App extends React.Component<IAppProps, IAppState> {
         ? 'Undock Repository List'
         : 'Dock Repository List to Sidebar',
       icon: getMenuIcon(
-        this.state.isRepositoryListDocked
-          ? 'sidebarCollapse'
-          : 'sidebarExpand'
+        this.state.isRepositoryListDocked ? 'sidebarCollapse' : 'sidebarExpand'
       ),
       action: this.onToggleDockRepositoryList,
     }

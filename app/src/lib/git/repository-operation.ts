@@ -839,6 +839,7 @@ export function isReadOnlyGitCommand(args: ReadonlyArray<string>): boolean {
       'show',
       'rev-parse',
       'for-each-ref',
+      'grep',
       'ls-files',
       'ls-tree',
       'cat-file',

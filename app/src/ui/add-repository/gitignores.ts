@@ -5,21 +5,24 @@ const GitIgnoreExtension = '.gitignore'
 
 const root = Path.join(__dirname, 'static', 'gitignore')
 
+/** Additional gitignore templates maintained in this repo (not in github/gitignore). */
+const extraRoot = Path.join(__dirname, 'static', 'gitignore-extra')
+
 let cachedGitIgnores: Map<string, string> | null = null
 
 async function getCachedGitIgnores(): Promise<Map<string, string>> {
   if (cachedGitIgnores != null) {
     return cachedGitIgnores
   } else {
-    const files = await readdir(root)
-    const ignoreFiles = files.filter(file => file.endsWith(GitIgnoreExtension))
-
     cachedGitIgnores = new Map()
-    for (const file of ignoreFiles) {
-      cachedGitIgnores.set(
-        Path.basename(file, GitIgnoreExtension),
-        Path.join(root, file)
-      )
+    for (const dir of [root, extraRoot]) {
+      const files = await readdir(dir).catch(() => [])
+      for (const file of files.filter(f => f.endsWith(GitIgnoreExtension))) {
+        cachedGitIgnores.set(
+          Path.basename(file, GitIgnoreExtension),
+          Path.join(dir, file)
+        )
+      }
     }
 
     return cachedGitIgnores
@@ -29,7 +32,9 @@ async function getCachedGitIgnores(): Promise<Map<string, string>> {
 /** Get the names of the available gitignores. */
 export async function getGitIgnoreNames(): Promise<ReadonlyArray<string>> {
   const gitIgnores = await getCachedGitIgnores()
-  return Array.from(gitIgnores.keys())
+  return Array.from(gitIgnores.keys()).sort((a, b) =>
+    a.localeCompare(b, undefined, { sensitivity: 'base' })
+  )
 }
 
 /** Get the gitignore based on a name from `getGitIgnoreNames()`. */

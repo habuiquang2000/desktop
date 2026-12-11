@@ -17,6 +17,10 @@ import { writeDefaultReadme } from './write-default-readme'
 import { Select } from '../lib/select'
 import { writeGitDescription } from '../../lib/git/description'
 import { getGitIgnoreNames, writeGitIgnore } from './gitignores'
+import {
+  filterVisibleGitIgnores,
+  getHiddenGitIgnores,
+} from '../../lib/stores/helpers/gitignore-visibility-storage'
 import { ILicense, getLicenses, writeLicense } from './licenses'
 import { writeGitAttributes } from './git-attributes'
 import { Dialog, DialogContent, DialogFooter, DialogError } from '../dialog'
@@ -161,7 +165,11 @@ export class CreateRepository extends React.Component<
     this.mounted = true
     this.checkIsTopMostDialog(this.props.isTopMost)
 
-    const gitIgnoreNames = await getGitIgnoreNames()
+    const allGitIgnoreNames = await getGitIgnoreNames()
+    const gitIgnoreNames = filterVisibleGitIgnores(
+      allGitIgnoreNames,
+      getHiddenGitIgnores()
+    )
     const licenses = await getLicenses()
 
     if (this.mounted) {

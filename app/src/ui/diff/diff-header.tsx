@@ -72,8 +72,10 @@ export class DiffHeader extends React.Component<IDiffHeaderProps, {}> {
 
     return (
       <DraggablePanelBar
-        label="Diff"
+        panelId="diff"
+        label="Diff View"
         onDragOut={this.props.onDetachDiff}
+        allowedDockZones={['left', 'right', 'center']}
         className="header diff-header"
       >
         <PathLabel path={this.props.path} status={this.props.status} />

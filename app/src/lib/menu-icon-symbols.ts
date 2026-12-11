@@ -78,6 +78,8 @@ export const defaultMenuItemIcons: Readonly<Record<string, MenuIcon>> = {
   // View
   'show-changes': 'diff',
   'show-history': 'history',
+  'show-search': 'search',
+  'quick-open': 'search',
   'show-repository-list': 'repo',
   'show-branches-list': 'gitBranch',
   'show-worktrees-list': 'listUnordered',

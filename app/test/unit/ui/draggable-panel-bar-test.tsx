@@ -123,7 +123,7 @@ it('initiates drag and calls onDragOut with screen coordinates when dragged past
     screenY: 300,
   })
 
-  // Mouse move 60px (> 45px threshold)
+  // Mouse move 60px (> 14px tear-off threshold) triggers live tear-off immediately
   fireEvent.mouseMove(document, {
     clientX: 160,
     clientY: 100,
@@ -131,14 +131,11 @@ it('initiates drag and calls onDragOut with screen coordinates when dragged past
     screenY: 300,
   })
 
-  // Check ghost text
-  assert.ok(screen.getByText('Release to undock Diff Panel'))
-
-  // Drop
-  fireEvent.mouseUp(document)
-
   assert.strictEqual(detachedCoords.x, 360)
   assert.strictEqual(detachedCoords.y, 300)
+
+  // Drop finishes drag
+  fireEvent.mouseUp(document)
 })
 
 it('does not detach if dragged less than threshold before mouse up', () => {
@@ -165,13 +162,15 @@ it('does not detach if dragged less than threshold before mouse up', () => {
     screenY: 300,
   })
 
-  // Moved only 20px (< 45px)
+  // Moved only 10px (< 14px threshold)
   fireEvent.mouseMove(document, {
-    clientX: 120,
+    clientX: 110,
     clientY: 100,
-    screenX: 320,
+    screenX: 310,
     screenY: 300,
   })
+
+  assert.ok(screen.getByText('Drag to undock Sidebar'))
 
   fireEvent.mouseUp(document)
 

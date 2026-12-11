@@ -1,0 +1,102 @@
+# WPF (.NET / Visual Studio) .gitignore
+
+# Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# Visual Studio cache/options
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.rsuser
+*.vsidx
+*.DotSettings.user
+_ReSharper*/
+*.[Rr]e[Ss]harper
+
+# WPF generated files
+*.g.cs
+*.g.i.cs
+*.g.vb
+*.g.i.vb
+*_wpftmp.csproj
+
+# Build / test artifacts
+*.pdb
+*.ilk
+*.log
+*.tmp
+*.cache
+*.binlog
+TestResults/
+[Tt]est[Rr]esult*/
+*.trx
+coverage*.json
+coverage*.xml
+*.coverage
+*.coveragexml
+
+# NuGet
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+*.nuget.props
+*.nuget.targets
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Publish / deployment
+PublishScripts/
+*.pubxml
+*.pubxml.user
+*.publish.xml
+*.azurePubxml
+publish/
+*.appx
+*.appxbundle
+*.msix
+*.msixbundle
+AppPackages/
+BundleArtifacts/
+*.[Pp]ublish.xml
+
+# ClickOnce
+*_i.c
+*_p.c
+*.ncb
+*.aps
+
+# Rider / VS Code
+.idea/
+*.sln.iml
+.vscode/
+
+# OS files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# Secrets
+*.pfx
+*.snk
+appsettings.Development.json
+secrets.json

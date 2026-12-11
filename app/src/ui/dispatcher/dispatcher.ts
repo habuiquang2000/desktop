@@ -31,6 +31,7 @@ import {
 } from '../../lib/app-state'
 import { assertNever, fatalError } from '../../lib/fatal-error'
 import {
+  IGenericGitAccountSummary,
   setGenericPassword,
   setGenericUsername,
 } from '../../lib/generic-git-auth'
@@ -2070,6 +2071,38 @@ export class Dispatcher {
   }
 
   /**
+   * Launch a sign in dialog for authenticating a user with a third-party Git
+   * host (such as GitLab, Bitbucket, Gitea, or a custom Git server).
+   */
+  public showGenericGitAccountSignInDialog(
+    initialEndpoint?: string,
+    onComplete?: (account: IGenericGitAccountSummary) => void
+  ): Promise<void> {
+    return this.appStore._showPopup({
+      type: PopupType.GenericGitAccountSignIn,
+      initialEndpoint,
+      onComplete,
+    })
+  }
+
+  /** Save credentials for a third-party Git host account. */
+  public saveGenericGitAccount(
+    endpoint: string,
+    username: string,
+    password: string
+  ): Promise<IGenericGitAccountSummary> {
+    return this.appStore._saveGenericGitAccount(endpoint, username, password)
+  }
+
+  /** Remove saved credentials for a third-party Git host account. */
+  public removeGenericGitAccount(
+    endpoint: string,
+    username: string
+  ): Promise<void> {
+    return this.appStore._removeGenericGitAccount(endpoint, username)
+  }
+
+  /**
    * Show a dialog that helps the user create a fork of
    * their local repo.
    */
@@ -2628,6 +2661,7 @@ export class Dispatcher {
 
     try {
       await setGenericPassword(hostname, username, password)
+      this.appStore._refreshGenericGitAccounts()
     } catch (e) {
       log.error(
         `Error saving generic git credentials: ${username}@${hostname}`,

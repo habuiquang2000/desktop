@@ -177,5 +177,40 @@ describe('Accounts preferences', () => {
     assert.ok(
       screen.getByRole('button', { name: /sign into github enterprise/i })
     )
+    assert.ok(screen.getByRole('button', { name: /add git account/i }))
+  })
+
+  it('shows third-party Git accounts and supports adding and signing out', () => {
+    const genericAccounts = [
+      { endpoint: 'https://gitlab.com', username: 'alice' },
+      { endpoint: 'https://git.company.com', username: 'bob' },
+    ]
+    let genericSignIns = 0
+    const signedOut: Array<{ endpoint: string; username: string }> = []
+
+    render(
+      <Accounts
+        accounts={[]}
+        genericGitAccounts={genericAccounts}
+        onDotComSignIn={() => {}}
+        onEnterpriseSignIn={() => {}}
+        onGenericGitSignIn={() => genericSignIns++}
+        onLogout={() => {}}
+        onGenericGitLogout={account => signedOut.push(account)}
+      />
+    )
+
+    assert.ok(screen.getByText('GitLab (gitlab.com)'))
+    assert.ok(screen.getByText('@alice'))
+    assert.ok(screen.getByText('git.company.com'))
+    assert.ok(screen.getByText('@bob'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Git account' }))
+    assert.strictEqual(genericSignIns, 1)
+
+    const signOutButtons = screen.getAllByRole('button', { name: /sign out/i })
+    assert.strictEqual(signOutButtons.length, 2)
+    fireEvent.click(signOutButtons[0])
+    assert.deepStrictEqual(signedOut, [genericAccounts[0]])
   })
 })

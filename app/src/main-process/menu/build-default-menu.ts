@@ -210,6 +210,18 @@ export function buildDefaultMenuTemplate({
         click: emit('show-history'),
       },
       {
+        label: __DARWIN__ ? 'Show Search' : 'S&earch',
+        id: 'show-search',
+        accelerator: 'CmdOrCtrl+3',
+        click: emit('show-search'),
+      },
+      {
+        label: __DARWIN__ ? 'Quick Open…' : '&Quick Open…',
+        id: 'quick-open',
+        accelerator: 'CmdOrCtrl+E',
+        click: emit('quick-open'),
+      },
+      {
         label: __DARWIN__ ? 'Show Repository List' : 'Repository &list',
         id: 'show-repository-list',
         accelerator: 'CmdOrCtrl+T',

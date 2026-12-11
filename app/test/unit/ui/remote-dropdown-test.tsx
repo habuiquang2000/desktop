@@ -9,6 +9,7 @@ import { Repository } from '../../../src/models/repository'
 import { Dispatcher } from '../../../src/ui/dispatcher'
 import { PopupType } from '../../../src/models/popup'
 import { RepositorySettingsTab } from '../../../src/ui/repository-settings/repository-settings'
+import { gitHubRepoFixture } from '../../helpers/github-repo-builder'
 
 describe('RemoteDropdown toolbar component', () => {
   const repository = new Repository('test-path', -1, null, false)
@@ -283,5 +284,39 @@ describe('RemoteDropdown toolbar component', () => {
     )
 
     assert.equal(screen.queryByText('View on GitHub'), null)
+  })
+
+  it('opens the active remote web URL instead of origin htmlURL when another remote is active', () => {
+    const openedURLs: string[] = []
+    let closedFoldout = false
+    const dispatcher = {
+      openInBrowser: (url: string) => openedURLs.push(url),
+      closeFoldout: () => {
+        closedFoldout = true
+      },
+    } as unknown as Dispatcher
+
+    const repoWithOrigin = new Repository(
+      'test-path',
+      1,
+      gitHubRepoFixture({ owner: 'desktop', name: 'desktop' }),
+      false
+    )
+
+    render(
+      <RemoteDropdown
+        dispatcher={dispatcher}
+        repository={repoWithOrigin}
+        remote={upstream}
+        remotes={[origin, upstream]}
+        isOpen={true}
+        onDropDownStateChanged={() => {}}
+        enableFocusTrap={false}
+      />
+    )
+
+    fireEvent.click(screen.getByText('View on GitHub'))
+    assert.deepEqual(openedURLs, ['https://github.com/fork/desktop'])
+    assert.equal(closedFoldout, true)
   })
 })

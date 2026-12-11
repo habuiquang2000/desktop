@@ -5,6 +5,8 @@ export type MenuEvent =
   | 'fetch'
   | 'show-changes'
   | 'show-history'
+  | 'show-search'
+  | 'quick-open'
   | 'add-local-repository'
   | 'create-branch'
   | 'show-branches'

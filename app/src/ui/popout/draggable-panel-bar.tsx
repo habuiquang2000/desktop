@@ -2,13 +2,20 @@ import * as React from 'react'
 import classNames from 'classnames'
 import { Octicon } from '../octicons'
 import * as octicons from '../octicons/octicons.generated'
+import { dockDragCoordinator, DockZone } from './dock-manager'
 
 export interface IDraggablePanelBarProps {
+  /** Panel identifier used to coordinate live tear-off with DetachedPanel */
+  readonly panelId?: string
+
   /** User-facing label of the panel being dragged (e.g. "Diff", "Sidebar", "Repositories") */
   readonly label: string
 
   /** Called when the user drags the bar out to detach/undock */
   readonly onDragOut?: (screenX?: number, screenY?: number) => void
+
+  /** Allowed dock zones when dragging back into the main window */
+  readonly allowedDockZones?: ReadonlyArray<DockZone>
 
   /** Class name */
   readonly className?: string
@@ -35,8 +42,9 @@ interface IDraggablePanelBarState {
 
 /**
  * Wraps any panel's top header bar (e.g. Diff header, Sidebar tabs, Docked Repositories bar)
- * into a Photoshop-style draggable surface.
- * Users click and drag the bar itself to tear it off / undock it into an external window.
+ * into a Photoshop-style live tear-off surface.
+ * Dragging past the tear-off threshold immediately detaches into a floating window
+ * attached to the cursor, with live dock-zone guides when hovered back over the main window.
  */
 export class DraggablePanelBar extends React.Component<
   IDraggablePanelBarProps,
@@ -47,8 +55,9 @@ export class DraggablePanelBar extends React.Component<
   private lastScreenX = 0
   private lastScreenY = 0
   private isMouseDown = false
+  private hasTriggeredTearOff = false
   private barElement: HTMLDivElement | null = null
-  private readonly dragThreshold = 25
+  private readonly dragThreshold = 14
 
   public constructor(props: IDraggablePanelBarProps) {
     super(props)
@@ -84,7 +93,6 @@ export class DraggablePanelBar extends React.Component<
     }
 
     const target = event.target as HTMLElement | null
-    // If user clicked inside an input, textarea, select, or editable element, let native interaction proceed
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
       return
     }
@@ -94,6 +102,7 @@ export class DraggablePanelBar extends React.Component<
     this.lastScreenX = event.screenX
     this.lastScreenY = event.screenY
     this.isMouseDown = true
+    this.hasTriggeredTearOff = false
 
     document.addEventListener('mousemove', this.onMouseMove)
     document.addEventListener('mouseup', this.onMouseUp, true)
@@ -111,7 +120,6 @@ export class DraggablePanelBar extends React.Component<
     this.lastScreenX = event.screenX
     this.lastScreenY = event.screenY
 
-    // Activate visual drag overlay once moved past subtle deadzone (> 4px)
     if (!this.state.isDragging && distance > 4) {
       this.setState({
         isDragging: true,
@@ -126,23 +134,42 @@ export class DraggablePanelBar extends React.Component<
         mouseY: event.clientY,
       })
     }
+
+    if (distance >= this.dragThreshold && !this.hasTriggeredTearOff) {
+      this.hasTriggeredTearOff = true
+      this.removeDragListeners()
+      this.isMouseDown = false
+      const panelId = this.props.panelId ?? this.props.label
+      this.setState({
+        isDragging: false,
+        dragDistance: 0,
+      })
+      dockDragCoordinator.startDrag({
+        panelId,
+        title: this.props.label,
+        allowedZones: this.props.allowedDockZones ?? [
+          'left',
+          'right',
+          'center',
+        ],
+        isTearOff: true,
+        screenX: this.lastScreenX,
+        screenY: this.lastScreenY,
+      })
+      this.props.onDragOut?.(this.lastScreenX, this.lastScreenY)
+    }
   }
 
   private onMouseUp = (event: MouseEvent) => {
     this.removeDragListeners()
 
     const wasDragging = this.state.isDragging
-    const { dragDistance } = this.state
     this.isMouseDown = false
+    this.hasTriggeredTearOff = false
 
     if (wasDragging) {
-      // Suppress accidental click actions when releasing from a drag
       event.preventDefault()
       event.stopPropagation()
-    }
-
-    if (wasDragging && dragDistance >= this.dragThreshold) {
-      this.props.onDragOut?.(this.lastScreenX, this.lastScreenY)
     }
 
     this.setState({
@@ -181,38 +208,22 @@ export class DraggablePanelBar extends React.Component<
       >
         {this.props.children}
 
-        {isDragging && (
+        {isDragging && !this.hasTriggeredTearOff && (
           <div className="drag-to-detach-ghost-overlay">
             <div
-              className={classNames(
-                'drag-to-detach-ghost',
-                'chrome-tab-ghost',
-                {
-                  ready: isDetachable,
-                }
-              )}
+              className={classNames('drag-to-detach-ghost', 'ps-tearoff-pill', {
+                ready: isDetachable,
+              })}
               style={{
-                left: mouseX + 16,
-                top: mouseY + 16,
+                left: mouseX + 14,
+                top: mouseY + 14,
               }}
             >
-              <div className="panel-preview-titlebar">
-                <span className="ghost-header">
-                  <Octicon symbol={ghostIcon} className="ghost-icon" />
-                  <span className="ghost-title">{label}</span>
-                </span>
-                <span className="panel-preview-window-control" />
-              </div>
-              <div className="panel-preview-content" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-                <span />
-              </div>
-              <span className="ghost-instruction">
+              <Octicon symbol={ghostIcon} className="ghost-icon" />
+              <span className="ghost-title">
                 {isDetachable
                   ? `Release to undock ${label}`
-                  : `Drag outward to undock ${label}`}
+                  : `Drag to undock ${label}`}
               </span>
             </div>
           </div>

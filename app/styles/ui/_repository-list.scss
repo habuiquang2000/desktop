@@ -82,7 +82,123 @@
     margin-left: var(--spacing-half);
     flex-shrink: 0;
 
-    .new-repository-button {
+    .repository-search-history-dropdown {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px var(--spacing);
+    border-bottom: 1px solid var(--box-border-color);
+    background-color: var(--box-alt-background-color);
+    flex-shrink: 0;
+
+    .repository-search-history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--font-size-sm);
+      color: var(--text-secondary-color);
+
+      .repository-search-history-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-weight: var(--font-weight-semibold);
+
+        .octicon {
+          width: 12px;
+          height: 12px;
+        }
+      }
+
+      .repository-search-history-clear {
+        background: none;
+        border: none;
+        padding: 0 4px;
+        margin: 0;
+        color: var(--text-secondary-color);
+        font-size: var(--font-size-sm);
+        cursor: pointer;
+        border-radius: var(--border-radius);
+
+        &:hover {
+          color: var(--text-color);
+          background-color: var(--box-selected-background-color);
+        }
+      }
+    }
+
+    .repository-search-history-empty {
+      font-size: var(--font-size-sm);
+      color: var(--text-secondary-color);
+      padding: 4px 2px;
+    }
+
+    .repository-search-history-dropdown-items {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+
+    .repository-search-history-dropdown-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: var(--border-radius);
+      cursor: pointer;
+      font-size: var(--font-size-sm);
+      color: var(--text-color);
+
+      &:hover,
+      &.selected {
+        background-color: var(--box-selected-background-color);
+        color: var(--box-selected-text-color, var(--text-color));
+      }
+
+      .repository-search-history-dropdown-icon {
+        width: 12px;
+        height: 12px;
+        color: var(--text-secondary-color);
+        flex-shrink: 0;
+      }
+
+      .repository-search-history-dropdown-text {
+        flex: 1;
+        min-width: 0;
+        @include ellipsis;
+      }
+
+      .repository-search-history-chip-remove {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: none;
+        border: none;
+        padding: 0;
+        margin: 0;
+        color: var(--text-secondary-color);
+        cursor: pointer;
+        flex-shrink: 0;
+
+        .octicon {
+          width: 11px;
+          height: 11px;
+        }
+
+        &:hover {
+          color: var(--text-color);
+        }
+      }
+    }
+  }
+
+  .search-history-toggle-button.active {
+    background-color: var(--box-selected-background-color);
+  }
+
+  .new-repository-button {
       margin-left: 0;
     }
 
@@ -201,6 +317,122 @@
         }
       }
     }
+  }
+
+  .repository-search-history-dropdown {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px var(--spacing);
+    border-bottom: 1px solid var(--box-border-color);
+    background-color: var(--box-alt-background-color);
+    flex-shrink: 0;
+
+    .repository-search-history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--font-size-sm);
+      color: var(--text-secondary-color);
+
+      .repository-search-history-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-weight: var(--font-weight-semibold);
+
+        .octicon {
+          width: 12px;
+          height: 12px;
+        }
+      }
+
+      .repository-search-history-clear {
+        background: none;
+        border: none;
+        padding: 0 4px;
+        margin: 0;
+        color: var(--text-secondary-color);
+        font-size: var(--font-size-sm);
+        cursor: pointer;
+        border-radius: var(--border-radius);
+
+        &:hover {
+          color: var(--text-color);
+          background-color: var(--box-selected-background-color);
+        }
+      }
+    }
+
+    .repository-search-history-empty {
+      font-size: var(--font-size-sm);
+      color: var(--text-secondary-color);
+      padding: 4px 2px;
+    }
+
+    .repository-search-history-dropdown-items {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+
+    .repository-search-history-dropdown-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: var(--border-radius);
+      cursor: pointer;
+      font-size: var(--font-size-sm);
+      color: var(--text-color);
+
+      &:hover,
+      &.selected {
+        background-color: var(--box-selected-background-color);
+        color: var(--box-selected-text-color, var(--text-color));
+      }
+
+      .repository-search-history-dropdown-icon {
+        width: 12px;
+        height: 12px;
+        color: var(--text-secondary-color);
+        flex-shrink: 0;
+      }
+
+      .repository-search-history-dropdown-text {
+        flex: 1;
+        min-width: 0;
+        @include ellipsis;
+      }
+
+      .repository-search-history-chip-remove {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: none;
+        border: none;
+        padding: 0;
+        margin: 0;
+        color: var(--text-secondary-color);
+        cursor: pointer;
+        flex-shrink: 0;
+
+        .octicon {
+          width: 11px;
+          height: 11px;
+        }
+
+        &:hover {
+          color: var(--text-color);
+        }
+      }
+    }
+  }
+
+  .search-history-toggle-button.active {
+    background-color: var(--box-selected-background-color);
   }
 
   .new-repository-button {

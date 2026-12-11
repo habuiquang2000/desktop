@@ -49,15 +49,15 @@ class ForkUpdateFailedBanner extends React.Component<IForkUpdateFailedBannerProp
         key="fork-update-failed"
         onDismissed={onDismissed}
       >
-        <span className="banner-message" title={message}>
-          {message}
-        </span>
+        <span className="banner-message">{message}</span>
         {onPullConflictToLocal && (
           <LinkButton onClick={this.onPullConflictToLocal}>
             Pull conflict to local
           </LinkButton>
         )}
-        {url && <LinkButton onClick={this.onOpenUrl}>Open on GitHub</LinkButton>}
+        {url && (
+          <LinkButton onClick={this.onOpenUrl}>Open on GitHub</LinkButton>
+        )}
       </BannerUI>
     )
   }

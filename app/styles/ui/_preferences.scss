@@ -13,6 +13,37 @@
     .hooks-warning {
       margin-bottom: var(--spacing);
     }
+
+    .gitignore-preferences {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-half);
+
+      .gitignore-preferences-controls {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-half);
+
+        .text-box-component {
+          flex: 1;
+        }
+      }
+
+      .gitignore-visibility-summary {
+        margin: 0;
+      }
+
+      .gitignore-visibility-list {
+        max-height: 220px;
+        overflow-y: auto;
+        border: var(--base-border);
+        border-radius: var(--border-radius);
+        padding: var(--spacing-half) var(--spacing);
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-half);
+      }
+    }
   }
 
   .preferences-container {

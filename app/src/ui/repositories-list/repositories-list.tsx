@@ -102,6 +102,8 @@ interface IRepositoriesListProps {
 interface IRepositoriesListState {
   readonly newRepositoryMenuExpanded: boolean
   readonly selectedItem: IRepositoryListItem | null
+  readonly historyDropdownOpen: boolean
+  readonly historySelectedIndex: number
 }
 
 const RowHeight = 29
@@ -176,6 +178,68 @@ class SearchHistoryChip extends React.Component<ISearchHistoryChipProps> {
   }
 }
 
+interface ISearchHistoryDropdownItemProps {
+  readonly query: string
+  readonly index: number
+  readonly isSelected: boolean
+  readonly onSelect: (query: string) => void
+  readonly onHover: (index: number) => void
+  readonly onRemove: (query: string) => void
+}
+
+class SearchHistoryDropdownItem extends React.Component<ISearchHistoryDropdownItemProps> {
+  private onClick = () => {
+    this.props.onSelect(this.props.query)
+  }
+
+  private onMouseEnter = () => {
+    this.props.onHover(this.props.index)
+  }
+
+  private onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      this.props.onSelect(this.props.query)
+    }
+  }
+
+  private onRemoveClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    this.props.onRemove(this.props.query)
+  }
+
+  public render() {
+    const { query, isSelected } = this.props
+    return (
+      <div
+        role="option"
+        tabIndex={-1}
+        aria-selected={isSelected}
+        className={classNames('repository-search-history-dropdown-item', {
+          selected: isSelected,
+        })}
+        onClick={this.onClick}
+        onKeyDown={this.onKeyDown}
+        onMouseEnter={this.onMouseEnter}
+      >
+        <Octicon
+          symbol={octicons.history}
+          className="repository-search-history-dropdown-icon"
+        />
+        <span className="repository-search-history-dropdown-text">{query}</span>
+        <button
+          type="button"
+          className="repository-search-history-chip-remove"
+          onClick={this.onRemoveClick}
+          aria-label={`Remove ${query} from search history`}
+        >
+          <Octicon symbol={octicons.x} />
+        </button>
+      </div>
+    )
+  }
+}
+
 /** The list of user-added repositories. */
 export class RepositoriesList extends React.Component<
   IRepositoriesListProps,
@@ -225,6 +289,8 @@ export class RepositoriesList extends React.Component<
     this.state = {
       newRepositoryMenuExpanded: false,
       selectedItem: null,
+      historyDropdownOpen: false,
+      historySelectedIndex: 0,
     }
   }
 
@@ -463,7 +529,89 @@ export class RepositoriesList extends React.Component<
     this.sectionFilterListRef = instance
   }
 
+  private getMatchingSearchHistory(): ReadonlyArray<string> {
+    const history = this.props.repositorySearchHistory ?? []
+    const needle = this.props.filterText.trim().toLowerCase()
+    if (needle.length === 0) {
+      return history
+    }
+    return history.filter(item => item.toLowerCase().includes(needle))
+  }
+
+  private onToggleHistoryDropdown = () => {
+    this.setState(
+      prevState => ({
+        historyDropdownOpen: !prevState.historyDropdownOpen,
+        historySelectedIndex: 0,
+      }),
+      () => {
+        this.sectionFilterListRef?.focusFilterTextBox()
+      }
+    )
+  }
+
   private onFilterKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    const matchingHistory = this.getMatchingSearchHistory()
+
+    if (event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      if ((this.props.repositorySearchHistory?.length ?? 0) === 0) {
+        return
+      }
+      event.preventDefault()
+      if (!this.state.historyDropdownOpen) {
+        this.setState({
+          historyDropdownOpen: true,
+          historySelectedIndex: 0,
+        })
+        return
+      }
+      if (matchingHistory.length > 0) {
+        const delta = event.key === 'ArrowDown' ? 1 : -1
+        this.setState(prevState => ({
+          historySelectedIndex:
+            (prevState.historySelectedIndex + delta + matchingHistory.length) %
+            matchingHistory.length,
+        }))
+      }
+      return
+    }
+
+    if (this.state.historyDropdownOpen) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        this.setState({ historyDropdownOpen: false })
+        return
+      }
+      if (event.key === 'ArrowDown' && matchingHistory.length > 0) {
+        event.preventDefault()
+        this.setState(prevState => ({
+          historySelectedIndex:
+            (prevState.historySelectedIndex + 1) % matchingHistory.length,
+        }))
+        return
+      }
+      if (event.key === 'ArrowUp' && matchingHistory.length > 0) {
+        event.preventDefault()
+        this.setState(prevState => ({
+          historySelectedIndex:
+            (prevState.historySelectedIndex - 1 + matchingHistory.length) %
+            matchingHistory.length,
+        }))
+        return
+      }
+      if (event.key === 'Enter' && matchingHistory.length > 0) {
+        event.preventDefault()
+        const selected =
+          matchingHistory[
+            Math.min(this.state.historySelectedIndex, matchingHistory.length - 1)
+          ]
+        if (selected !== undefined) {
+          this.onSearchHistoryItemClick(selected)
+        }
+        return
+      }
+    }
+
     if (event.key === 'Enter') {
       const trimmedFilter = this.props.filterText.trim()
       if (trimmedFilter.length > 0) {
@@ -473,6 +621,7 @@ export class RepositoriesList extends React.Component<
   }
 
   private onSearchHistoryItemClick = (query: string) => {
+    this.setState({ historyDropdownOpen: false, historySelectedIndex: 0 })
     this.props.onFilterTextChanged(query)
     this.props.dispatcher.addRepositorySearchHistory(query)
     this.sectionFilterListRef?.focusFilterTextBox()
@@ -483,16 +632,71 @@ export class RepositoriesList extends React.Component<
   }
 
   private onClearSearchHistory = () => {
+    this.setState({ historyDropdownOpen: false, historySelectedIndex: 0 })
     this.props.dispatcher.clearRepositorySearchHistory()
+  }
+
+  private onHistoryItemHover = (index: number) => {
+    this.setState({ historySelectedIndex: index })
   }
 
   private renderSearchHistory = () => {
     const history = this.props.repositorySearchHistory
-    if (
-      !history ||
-      history.length === 0 ||
-      this.props.filterText.trim().length > 0
-    ) {
+    if (!history || history.length === 0) {
+      return null
+    }
+
+    if (this.state.historyDropdownOpen) {
+      const matching = this.getMatchingSearchHistory()
+      const clampedIndex =
+        matching.length > 0
+          ? Math.min(this.state.historySelectedIndex, matching.length - 1)
+          : -1
+
+      return (
+        <div
+          className="repository-search-history-dropdown"
+          role="listbox"
+          aria-label="Repository search history"
+        >
+          <div className="repository-search-history-header">
+            <span className="repository-search-history-title">
+              <Octicon symbol={octicons.history} />
+              Quick choose search history
+            </span>
+            <button
+              type="button"
+              className="repository-search-history-clear"
+              onClick={this.onClearSearchHistory}
+              aria-label="Clear recent searches"
+            >
+              Clear
+            </button>
+          </div>
+          {matching.length === 0 ? (
+            <div className="repository-search-history-empty">
+              No matching search history
+            </div>
+          ) : (
+            <div className="repository-search-history-dropdown-items">
+              {matching.map((query, index) => (
+                <SearchHistoryDropdownItem
+                  key={query}
+                  query={query}
+                  index={index}
+                  isSelected={index === clampedIndex}
+                  onSelect={this.onSearchHistoryItemClick}
+                  onHover={this.onHistoryItemHover}
+                  onRemove={this.onRemoveSearchHistoryItem}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    if (this.props.filterText.trim().length > 0) {
       return null
     }
 
@@ -535,9 +739,23 @@ export class RepositoriesList extends React.Component<
     const dockTooltip = isDocked
       ? 'Undock repository list'
       : 'Dock repository list to sidebar'
+    const hasHistory = (this.props.repositorySearchHistory?.length ?? 0) > 0
 
     return (
       <div className="repository-list-post-filter-actions">
+        {hasHistory && (
+          <Button
+            className={classNames('search-history-toggle-button', {
+              active: this.state.historyDropdownOpen,
+            })}
+            onClick={this.onToggleHistoryDropdown}
+            ariaExpanded={this.state.historyDropdownOpen}
+            tooltip="Search history (Alt+Down)"
+            ariaLabel="Search history"
+          >
+            <Octicon symbol={octicons.history} />
+          </Button>
+        )}
         <Button
           className="new-repository-button"
           onClick={this.onNewRepositoryButtonClick}

@@ -8,6 +8,9 @@ import { GitConfigUserForm } from '../lib/git-config-user-form'
 import { TabBar } from '../tab-bar'
 import { Checkbox, CheckboxValue } from '../lib/checkbox'
 import { Select } from '../lib/select'
+import { TextBox } from '../lib/text-box'
+import { Button } from '../lib/button'
+import { getGitIgnoreNames } from '../add-repository/gitignores'
 import {
   shellFriendlyNames,
   SupportedHooksEnvShell,
@@ -37,6 +40,16 @@ interface IGitProps {
   readonly enableGitHookEnv: boolean
   readonly cacheGitHookEnv: boolean
   readonly selectedShell: string
+
+  readonly hiddenGitIgnores: ReadonlyArray<string>
+  readonly onHiddenGitIgnoresChanged: (
+    hiddenGitIgnores: ReadonlyArray<string>
+  ) => void
+}
+
+interface IGitState {
+  readonly gitIgnoreNames: ReadonlyArray<string> | null
+  readonly gitIgnoreFilter: string
 }
 
 const windowsShells: ReadonlyArray<SupportedHooksEnvShell> = [
@@ -46,7 +59,29 @@ const windowsShells: ReadonlyArray<SupportedHooksEnvShell> = [
   'cmd',
 ]
 
-export class Git extends React.Component<IGitProps> {
+export class Git extends React.Component<IGitProps, IGitState> {
+  private isComponentMounted = false
+
+  public constructor(props: IGitProps) {
+    super(props)
+
+    this.state = {
+      gitIgnoreNames: null,
+      gitIgnoreFilter: '',
+    }
+  }
+
+  public async componentDidMount() {
+    this.isComponentMounted = true
+    const gitIgnoreNames = await getGitIgnoreNames()
+    if (this.isComponentMounted) {
+      this.setState({ gitIgnoreNames })
+    }
+  }
+
+  public componentWillUnmount() {
+    this.isComponentMounted = false
+  }
   private get selectedTabIndex() {
     return this.props.selectedTabIndex ?? 0
   }
@@ -147,6 +182,7 @@ export class Git extends React.Component<IGitProps> {
           <span>Author</span>
           <span>Default branch</span>
           <span>Hooks</span>
+          <span>Gitignore</span>
         </TabBar>
         <div className="git-preferences-content">{this.renderCurrentTab()}</div>
       </DialogContent>
@@ -160,6 +196,8 @@ export class Git extends React.Component<IGitProps> {
       return this.renderDefaultBranchSetting()
     } else if (this.selectedTabIndex === 2) {
       return this.renderHooksSettings()
+    } else if (this.selectedTabIndex === 3) {
+      return this.renderGitIgnoreSettings()
     }
 
     return null
@@ -203,6 +241,114 @@ export class Git extends React.Component<IGitProps> {
         </p>
 
         {this.renderEditGlobalGitConfigInfo()}
+      </div>
+    )
+  }
+
+  private onGitIgnoreFilterChanged = (gitIgnoreFilter: string) => {
+    this.setState({ gitIgnoreFilter })
+  }
+
+  private onShowAllGitIgnores = () => {
+    this.props.onHiddenGitIgnoresChanged([])
+  }
+
+  private onHideAllGitIgnores = () => {
+    if (this.state.gitIgnoreNames === null) {
+      return
+    }
+    this.props.onHiddenGitIgnoresChanged([...this.state.gitIgnoreNames])
+  }
+
+  private onToggleGitIgnore = (name: string) => {
+    return (event: React.FormEvent<HTMLInputElement>) => {
+      const checked = event.currentTarget.checked
+      const hiddenSet = new Set(this.props.hiddenGitIgnores)
+
+      if (checked) {
+        hiddenSet.delete(name)
+      } else {
+        hiddenSet.add(name)
+      }
+
+      this.props.onHiddenGitIgnoresChanged(Array.from(hiddenSet))
+    }
+  }
+
+  private renderGitIgnoreSettings() {
+    const allNames = this.state.gitIgnoreNames
+    const hiddenSet = new Set(this.props.hiddenGitIgnores)
+    const filter = this.state.gitIgnoreFilter.trim().toLowerCase()
+    const filteredNames =
+      allNames === null
+        ? []
+        : filter.length === 0
+        ? allNames
+        : allNames.filter(name => name.toLowerCase().includes(filter))
+
+    const visibleCount =
+      allNames === null
+        ? 0
+        : allNames.filter(name => !hiddenSet.has(name)).length
+
+    return (
+      <div className="gitignore-preferences">
+        <p className="settings-description">
+          Choose which <Ref>.gitignore</Ref> templates appear in the Git ignore
+          list when creating a new repository.
+        </p>
+
+        <div className="gitignore-preferences-controls">
+          <TextBox
+            placeholder="Filter gitignore templates…"
+            value={this.state.gitIgnoreFilter}
+            onValueChanged={this.onGitIgnoreFilterChanged}
+          />
+          <Button
+            type="button"
+            onClick={this.onShowAllGitIgnores}
+            disabled={
+              allNames === null || this.props.hiddenGitIgnores.length === 0
+            }
+          >
+            Show all
+          </Button>
+          <Button
+            type="button"
+            onClick={this.onHideAllGitIgnores}
+            disabled={allNames === null || visibleCount === 0}
+          >
+            Hide all
+          </Button>
+        </div>
+
+        {allNames === null ? (
+          <p className="settings-description">Loading templates…</p>
+        ) : (
+          <>
+            <p className="settings-description gitignore-visibility-summary">
+              Showing {visibleCount} of {allNames.length} templates
+            </p>
+            <div className="gitignore-visibility-list">
+              {filteredNames.length === 0 ? (
+                <p className="settings-description">
+                  No templates match your filter.
+                </p>
+              ) : (
+                filteredNames.map(name => (
+                  <Checkbox
+                    key={name}
+                    label={name}
+                    value={
+                      hiddenSet.has(name) ? CheckboxValue.Off : CheckboxValue.On
+                    }
+                    onChange={this.onToggleGitIgnore(name)}
+                  />
+                ))
+              )}
+            </div>
+          </>
+        )}
       </div>
     )
   }

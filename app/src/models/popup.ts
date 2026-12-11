@@ -29,6 +29,7 @@ import { TerminalOutput, TerminalOutputListener } from '../lib/git'
 import type { IBYOKModel, IBYOKProvider } from '../lib/copilot/byok'
 import { IDeleteWorktreeOptions, WorktreeEntry } from './worktree'
 import { ICustomProjectScript } from '../lib/custom-scripts'
+import { IGenericGitAccountSummary } from '../lib/generic-git-auth'
 
 export enum PopupType {
   RenameBranch = 'RenameBranch',
@@ -55,6 +56,7 @@ export enum PopupType {
   PushBranchCommits = 'PushBranchCommits',
   CLIInstalled = 'CLIInstalled',
   GenericGitAuthentication = 'GenericGitAuthentication',
+  GenericGitAccountSignIn = 'GenericGitAccountSignIn',
   ExternalEditorFailed = 'ExternalEditorFailed',
   CopilotAppNotFound = 'CopilotAppNotFound',
   OpenWithExternalEditor = 'OpenWithExternalEditor',
@@ -133,6 +135,7 @@ export enum PopupType {
   CustomScriptOutput = 'CustomScriptOutput',
   EditCustomScript = 'EditCustomScript',
   QuickSearchCommand = 'QuickSearchCommand',
+  QuickOpen = 'QuickOpen',
 }
 
 interface IBasePopup {
@@ -243,6 +246,11 @@ export type PopupDetail =
       username?: string
       onSubmit: (username: string, password: string) => void
       onDismiss: () => void
+    }
+  | {
+      type: PopupType.GenericGitAccountSignIn
+      initialEndpoint?: string
+      onComplete?: (account: IGenericGitAccountSummary) => void
     }
   | { type: PopupType.OpenWithExternalEditor }
   | { type: PopupType.CopilotAppNotFound }
@@ -606,5 +614,9 @@ export type PopupDetail =
   | {
       type: PopupType.QuickSearchCommand
       repository: Repository
+    }
+  | {
+      type: PopupType.QuickOpen
+      initialQuery?: string
     }
 export type Popup = IBasePopup & PopupDetail

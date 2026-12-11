@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Account, isDotComAccount } from '../../models/account'
+import { IGenericGitAccountSummary } from '../../lib/generic-git-auth'
 import { PreferencesTab } from '../../models/preferences'
 import { Dispatcher } from '../dispatcher'
 import { TabBar, TabBarType } from '../tab-bar'
@@ -80,10 +81,15 @@ import {
   setNumberFormatPreference,
 } from '../../models/formatting-preferences'
 import { validateCopilotAppPath } from '../../lib/copilot-app'
+import {
+  getHiddenGitIgnores,
+  setHiddenGitIgnores,
+} from '../../lib/stores/helpers/gitignore-visibility-storage'
 
 interface IPreferencesProps {
   readonly dispatcher: Dispatcher
   readonly accounts: ReadonlyArray<Account>
+  readonly genericGitAccounts: ReadonlyArray<IGenericGitAccountSummary>
   readonly repository: Repository | null
   readonly onDismissed: () => void
   readonly useWindowsOpenSSH: boolean
@@ -187,6 +193,9 @@ interface IPreferencesState {
   // Whether the preferences related to Git hooks environment have been changed
   readonly hooksPreferencesDirty: boolean
 
+  readonly hiddenGitIgnores: ReadonlyArray<string>
+  readonly hiddenGitIgnoresDirty: boolean
+
   readonly selectedCopilotModelsByAccount: CopilotModelSelectionsByAccount
   readonly alwaysUseCopilotForConflictResolution: boolean
   readonly selectedDateFormat?: DateFormat
@@ -258,6 +267,8 @@ export class Preferences extends React.Component<
       cacheGitHookEnv: getCacheHooksEnv(),
       selectedGitHookEnvShell: getGitHookEnvShell(),
       hooksPreferencesDirty: false,
+      hiddenGitIgnores: getHiddenGitIgnores(),
+      hiddenGitIgnoresDirty: false,
       selectedCopilotModelsByAccount: this.props.selectedCopilotModelsByAccount,
       alwaysUseCopilotForConflictResolution:
         this.props.alwaysUseCopilotForConflictResolution,
@@ -482,6 +493,18 @@ export class Preferences extends React.Component<
     this.props.dispatcher.showEnterpriseSignInDialog()
   }
 
+  private onGenericGitSignIn = () => {
+    this.props.onDismissed()
+    this.props.dispatcher.showGenericGitAccountSignInDialog()
+  }
+
+  private onGenericGitLogout = (account: IGenericGitAccountSummary) => {
+    this.props.dispatcher.removeGenericGitAccount(
+      account.endpoint,
+      account.username
+    )
+  }
+
   private onCopilotSignIn = () => {
     this.setState({ selectedIndex: PreferencesTab.Accounts })
   }
@@ -530,6 +553,12 @@ export class Preferences extends React.Component<
     })
   }
 
+  private onHiddenGitIgnoresChanged = (
+    hiddenGitIgnores: ReadonlyArray<string>
+  ) => {
+    this.setState({ hiddenGitIgnores, hiddenGitIgnoresDirty: true })
+  }
+
   private renderActiveTab() {
     const index = this.state.selectedIndex
     let View
@@ -538,9 +567,12 @@ export class Preferences extends React.Component<
         View = (
           <Accounts
             accounts={this.props.accounts}
+            genericGitAccounts={this.props.genericGitAccounts}
             onDotComSignIn={this.onDotComSignIn}
             onEnterpriseSignIn={this.onEnterpriseSignIn}
+            onGenericGitSignIn={this.onGenericGitSignIn}
             onLogout={this.onLogout}
+            onGenericGitLogout={this.onGenericGitLogout}
           />
         )
         break
@@ -634,6 +666,8 @@ export class Preferences extends React.Component<
               selectedShell={
                 this.state.selectedGitHookEnvShell ?? defaultGitHookEnvShell
               }
+              hiddenGitIgnores={this.state.hiddenGitIgnores}
+              onHiddenGitIgnoresChanged={this.onHiddenGitIgnoresChanged}
             />
           </>
         )
@@ -1072,6 +1106,10 @@ export class Preferences extends React.Component<
         if (this.state.selectedGitHookEnvShell !== undefined) {
           setGitHookEnvShell(this.state.selectedGitHookEnvShell)
         }
+      }
+
+      if (this.state.hiddenGitIgnoresDirty) {
+        setHiddenGitIgnores(this.state.hiddenGitIgnores)
       }
     } catch (e) {
       if (isConfigFileLockError(e)) {

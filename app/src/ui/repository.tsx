@@ -13,7 +13,14 @@ import {
   matchesExcludePatterns,
 } from '../lib/stores/helpers/default-exclude-storage'
 import { SelectedCommits, CompareSidebar } from './history'
-import { DetachedPanel, DraggablePanelBar } from './popout'
+import {
+  DetachedPanel,
+  DockSide,
+  DockZone,
+  DraggablePanelBar,
+  loadPanelDockSide,
+  savePanelDockSide,
+} from './popout'
 import * as octicons from './octicons/octicons.generated'
 import { Resizable } from './resizable'
 import { TabBar } from './tab-bar'
@@ -45,6 +52,12 @@ import { Emoji } from '../lib/emoji'
 import { PopupType } from '../models/popup'
 import { isAssistedCommitRepositoryLocked } from '../models/assisted-commit-run'
 import { isRepositoryAffectedByAssistedCommit } from '../lib/git/repository-operation'
+import {
+  RepositorySearchSidebar,
+  ISelectedSearchMatch,
+} from './search/repository-search-sidebar'
+import { RepositorySearchPreview } from './search/repository-search-preview'
+import { revealInFileManager } from '../lib/app-shell'
 
 interface IRepositoryViewProps {
   readonly repository: Repository
@@ -163,13 +176,17 @@ interface IRepositoryViewState {
   readonly compareListScrollTop: number
   readonly isSidebarDetached: boolean
   readonly isDiffDetached: boolean
+  readonly sidebarDockSide: DockSide
   readonly sidebarPosition?: { readonly x: number; readonly y: number }
   readonly diffPosition?: { readonly x: number; readonly y: number }
+  readonly selectedSearchMatch: ISelectedSearchMatch | null
+  readonly initialSearchQuery?: string
 }
 
 const enum Tab {
   Changes = 0,
   History = 1,
+  Search = 2,
 }
 
 export class RepositoryView extends React.Component<
@@ -185,9 +202,11 @@ export class RepositoryView extends React.Component<
 
   private readonly changesSidebarRef = React.createRef<ChangesSidebar>()
   private readonly compareSidebarRef = React.createRef<CompareSidebar>()
+  private readonly searchSidebarRef = React.createRef<RepositorySearchSidebar>()
 
   private focusHistoryNeeded: boolean = false
   private focusChangesNeeded: boolean = false
+  private focusSearchNeeded: boolean = false
 
   public constructor(props: IRepositoryViewProps) {
     super(props)
@@ -197,6 +216,8 @@ export class RepositoryView extends React.Component<
       compareListScrollTop: 0,
       isSidebarDetached: false,
       isDiffDetached: false,
+      sidebarDockSide: loadPanelDockSide('sidebar', 'left'),
+      selectedSearchMatch: null,
     }
   }
 
@@ -206,6 +227,13 @@ export class RepositoryView extends React.Component<
 
   public setFocusChangesNeeded(): void {
     this.focusChangesNeeded = true
+  }
+
+  public setFocusSearchNeeded(initialQuery?: string): void {
+    this.focusSearchNeeded = true
+    if (initialQuery !== undefined) {
+      this.setState({ initialSearchQuery: initialQuery })
+    }
   }
 
   public scrollCompareListToTop(): void {
@@ -230,9 +258,15 @@ export class RepositoryView extends React.Component<
     })
   }
 
-  private onReattachSidebar = () => {
+  private onReattachSidebar = (dockZone?: DockZone) => {
+    let nextSide = this.state.sidebarDockSide
+    if (dockZone === 'left' || dockZone === 'right') {
+      nextSide = dockZone
+      savePanelDockSide('sidebar', nextSide)
+    }
     this.setState({
       isSidebarDetached: false,
+      sidebarDockSide: nextSide,
       sidebarPosition: undefined,
     })
   }
@@ -247,9 +281,18 @@ export class RepositoryView extends React.Component<
     })
   }
 
-  private onReattachDiff = () => {
+  private onReattachDiff = (dockZone?: DockZone) => {
+    let nextSide = this.state.sidebarDockSide
+    if (dockZone === 'left') {
+      nextSide = 'right'
+      savePanelDockSide('sidebar', nextSide)
+    } else if (dockZone === 'right') {
+      nextSide = 'left'
+      savePanelDockSide('sidebar', nextSide)
+    }
     this.setState({
       isDiffDetached: false,
+      sidebarDockSide: nextSide,
       diffPosition: undefined,
     })
   }
@@ -281,12 +324,16 @@ export class RepositoryView extends React.Component<
     const selectedTab =
       this.props.state.selectedSection === RepositorySectionTab.Changes
         ? Tab.Changes
-        : Tab.History
+        : this.props.state.selectedSection === RepositorySectionTab.History
+        ? Tab.History
+        : Tab.Search
 
     return (
       <DraggablePanelBar
-        label="Sidebar"
+        panelId="sidebar"
+        label="Repository Sidebar"
         onDragOut={this.onDetachSidebar}
+        allowedDockZones={['left', 'right', 'center']}
         className="sidebar-tab-bar-container"
       >
         <TabBar selectedIndex={selectedTab} onTabClicked={this.onTabClicked}>
@@ -297,6 +344,10 @@ export class RepositoryView extends React.Component<
 
           <div className="with-indicator" id="history-tab">
             <span>History</span>
+          </div>
+
+          <div className="with-indicator" id="search-tab">
+            <span>Search</span>
           </div>
         </TabBar>
       </DraggablePanelBar>
@@ -467,6 +518,42 @@ export class RepositoryView extends React.Component<
     )
   }
 
+  private onSelectSearchMatch = (match: ISelectedSearchMatch) => {
+    this.setState({ selectedSearchMatch: match })
+  }
+
+  private renderSearchSidebar(): JSX.Element {
+    return (
+      <RepositorySearchSidebar
+        ref={this.searchSidebarRef}
+        repository={this.props.repository}
+        initialQuery={this.state.initialSearchQuery}
+        selectedMatch={this.state.selectedSearchMatch}
+        onSelectMatch={this.onSelectSearchMatch}
+      />
+    )
+  }
+
+  private onRevealSearchMatchInFileManager = () => {
+    if (this.state.selectedSearchMatch) {
+      revealInFileManager(
+        this.props.repository,
+        this.state.selectedSearchMatch.filePath
+      )
+    }
+  }
+
+  private renderContentForSearch(): JSX.Element {
+    return (
+      <RepositorySearchPreview
+        repository={this.props.repository}
+        selectedMatch={this.state.selectedSearchMatch}
+        onOpenInExternalEditor={this.props.onOpenInExternalEditor}
+        onRevealInFileManager={this.onRevealSearchMatchInFileManager}
+      />
+    )
+  }
+
   private renderSidebarContents(): JSX.Element {
     const selectedSection = this.props.state.selectedSection
 
@@ -474,6 +561,8 @@ export class RepositoryView extends React.Component<
       return this.renderChangesSidebar()
     } else if (selectedSection === RepositorySectionTab.History) {
       return this.renderCompareSidebar()
+    } else if (selectedSection === RepositorySectionTab.Search) {
+      return this.renderSearchSidebar()
     } else {
       return assertNever(selectedSection, 'Unknown repository section')
     }
@@ -495,6 +584,8 @@ export class RepositoryView extends React.Component<
         isDetached={this.state.isSidebarDetached}
         onReattach={this.onReattachSidebar}
         initialPosition={this.state.sidebarPosition}
+        allowedDockZones={['left', 'right', 'center']}
+        allDetached={this.state.isSidebarDetached && this.state.isDiffDetached}
         icon={octicons.sidebarCollapse}
         placeholderDescription="Sidebar is popped out in a separate floating window."
         className="repository-sidebar-panel"
@@ -765,6 +856,8 @@ export class RepositoryView extends React.Component<
       content = this.renderContentForChanges()
     } else if (selectedSection === RepositorySectionTab.History) {
       content = this.renderContentForHistory()
+    } else if (selectedSection === RepositorySectionTab.Search) {
+      content = this.renderContentForSearch()
     } else {
       content = assertNever(selectedSection, 'Unknown repository section')
     }
@@ -780,6 +873,8 @@ export class RepositoryView extends React.Component<
         isDetached={this.state.isDiffDetached}
         onReattach={this.onReattachDiff}
         initialPosition={this.state.diffPosition}
+        allowedDockZones={['left', 'right', 'center']}
+        allDetached={this.state.isSidebarDetached && this.state.isDiffDetached}
         icon={octicons.diff}
         placeholderDescription="Diff is popped out in a separate floating window."
         className="repository-content-panel"
@@ -796,6 +891,9 @@ export class RepositoryView extends React.Component<
         className={classNames({
           'sidebar-detached': this.state.isSidebarDetached,
           'diff-detached': this.state.isDiffDetached,
+          'sidebar-dock-right': this.state.sidebarDockSide === 'right',
+          'all-panels-detached':
+            this.state.isSidebarDetached && this.state.isDiffDetached,
         })}
       >
         {this.renderSidebar()}
@@ -835,6 +933,11 @@ export class RepositoryView extends React.Component<
       this.focusHistoryNeeded = false
       this.compareSidebarRef.current?.focusHistory()
     }
+
+    if (this.focusSearchNeeded) {
+      this.focusSearchNeeded = false
+      this.searchSidebarRef.current?.focus()
+    }
   }
 
   private onGlobalKeyDown = (event: KeyboardEvent) => {
@@ -846,20 +949,36 @@ export class RepositoryView extends React.Component<
       return
     }
 
-    // Toggle tab selection on Ctrl+Tab. Note that we don't care
-    // about the shift key here, we can get away with that as long
-    // as there's only two tabs.
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      event.altKey &&
+      event.key.toLowerCase() === 'f'
+    ) {
+      event.preventDefault()
+      this.focusSearchNeeded = true
+      this.props.dispatcher.changeRepositorySection(
+        this.props.repository,
+        RepositorySectionTab.Search
+      )
+      return
+    }
+
     if (event.ctrlKey && event.key === 'Tab') {
-      this.changeTab()
+      this.changeTab(event.shiftKey)
       event.preventDefault()
     }
   }
 
-  private changeTab() {
-    const section =
-      this.props.state.selectedSection === RepositorySectionTab.History
-        ? RepositorySectionTab.Changes
-        : RepositorySectionTab.History
+  private changeTab(reverse: boolean = false) {
+    const order = [
+      RepositorySectionTab.Changes,
+      RepositorySectionTab.History,
+      RepositorySectionTab.Search,
+    ]
+    const currentIndex = order.indexOf(this.props.state.selectedSection)
+    const delta = reverse ? -1 : 1
+    const nextIndex = (currentIndex + delta + order.length) % order.length
+    const section = order[nextIndex]
 
     this.props.dispatcher.changeRepositorySection(
       this.props.repository,
@@ -871,13 +990,15 @@ export class RepositoryView extends React.Component<
     const section =
       tab === Tab.History
         ? RepositorySectionTab.History
+        : tab === Tab.Search
+        ? RepositorySectionTab.Search
         : RepositorySectionTab.Changes
 
     this.props.dispatcher.changeRepositorySection(
       this.props.repository,
       section
     )
-    if (!!section) {
+    if (section !== RepositorySectionTab.Changes) {
       this.props.dispatcher.updateCompareForm(this.props.repository, {
         showBranchList: false,
       })

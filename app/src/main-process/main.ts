@@ -834,19 +834,38 @@ app.on('activate', () => {
   }
 })
 
+function getPopoutWindowConstraints(frameName: string): {
+  readonly minWidth: number
+  readonly minHeight: number
+} {
+  if (frameName === 'github-desktop-panel-sidebar') {
+    return { minWidth: 260, minHeight: 320 }
+  }
+  if (frameName === 'github-desktop-panel-repositories') {
+    return { minWidth: 220, minHeight: 280 }
+  }
+  if (frameName === 'github-desktop-panel-diff') {
+    return { minWidth: 420, minHeight: 300 }
+  }
+  return { minWidth: 320, minHeight: 280 }
+}
+
 app.on('web-contents-created', (event, contents) => {
-  contents.setWindowOpenHandler(({ url }) => {
+  contents.setWindowOpenHandler(({ url, frameName }) => {
     if (url === 'about:blank' || url.startsWith('about:blank')) {
+      const { minWidth, minHeight } = getPopoutWindowConstraints(frameName)
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
           parent: BrowserWindow.fromWebContents(contents) ?? undefined,
           skipTaskbar: true,
-          minWidth: 450,
-          minHeight: 350,
-          frame: true,
+          minWidth,
+          minHeight,
+          frame: false,
+          hasShadow: true,
+          resizable: true,
           autoHideMenuBar: true,
-          backgroundColor: '#ffffff',
+          backgroundColor: '#1f2328',
           webPreferences: {
             nodeIntegration: true,
             contextIsolation: false,

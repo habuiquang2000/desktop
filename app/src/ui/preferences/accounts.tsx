@@ -13,13 +13,20 @@ import { DialogContent, DialogPreferredFocusClassName } from '../dialog'
 import { Avatar } from '../lib/avatar'
 import { CallToAction } from '../lib/call-to-action'
 import { groupAccountsByHost } from '../../lib/group-accounts-by-host'
+import {
+  getFriendlyGenericHostName,
+  IGenericGitAccountSummary,
+} from '../../lib/generic-git-auth'
 
 interface IAccountsProps {
   readonly accounts: ReadonlyArray<Account>
+  readonly genericGitAccounts?: ReadonlyArray<IGenericGitAccountSummary>
 
   readonly onDotComSignIn: () => void
   readonly onEnterpriseSignIn: () => void
+  readonly onGenericGitSignIn?: () => void
   readonly onLogout: (account: Account) => void
+  readonly onGenericGitLogout?: (account: IGenericGitAccountSummary) => void
 }
 
 enum SignInType {
@@ -51,6 +58,11 @@ export class Accounts extends React.Component<IAccountsProps, {}> {
         <div className="accounts-section">
           <h2>GitHub Enterprise</h2>
           {this.renderMultipleEnterpriseAccounts()}
+        </div>
+
+        <div className="accounts-section">
+          <h2>Other Git hosts</h2>
+          {this.renderGenericGitAccounts()}
         </div>
       </DialogContent>
     )
@@ -128,6 +140,70 @@ export class Accounts extends React.Component<IAccountsProps, {}> {
 
   private onEnterpriseSignIn = () => {
     this.props.onEnterpriseSignIn()
+  }
+
+  private onGenericGitSignIn = () => {
+    this.props.onGenericGitSignIn?.()
+  }
+
+  private onGenericGitLogout = (account: IGenericGitAccountSummary) => {
+    return () => {
+      this.props.onGenericGitLogout?.(account)
+    }
+  }
+
+  private renderGenericGitAccounts() {
+    const genericGitAccounts = this.props.genericGitAccounts ?? []
+
+    if (genericGitAccounts.length === 0) {
+      return (
+        <CallToAction
+          actionTitle="Add Git account"
+          onAction={this.onGenericGitSignIn}
+        >
+          <div>
+            Sign in to GitLab, Bitbucket, Codeberg, Gitea, Azure DevOps, or
+            another Git server using a Personal Access Token or password.
+          </div>
+        </CallToAction>
+      )
+    }
+
+    return (
+      <>
+        {genericGitAccounts.map(account => {
+          const friendlyHost = getFriendlyGenericHostName(account.endpoint)
+          let hostDisplay = account.endpoint
+          try {
+            hostDisplay = new URL(account.endpoint).host
+          } catch {
+            // keep raw endpoint if unparseable
+          }
+
+          return (
+            <Row
+              key={`${account.endpoint}::${account.username}`}
+              className="account-info"
+            >
+              <div className="user-info-container">
+                <div className="user-info">
+                  <div className="name">
+                    {friendlyHost === hostDisplay
+                      ? friendlyHost
+                      : `${friendlyHost} (${hostDisplay})`}
+                  </div>
+                  <div className="login">@{account.username}</div>
+                </div>
+              </div>
+              <Button onClick={this.onGenericGitLogout(account)}>
+                {__DARWIN__ ? 'Sign Out' : 'Sign out'}
+              </Button>
+            </Row>
+          )
+        })}
+        <Button onClick={this.onGenericGitSignIn}>Add Git account</Button>
+      </>
+    )
   }
 
   private renderSignIn(type: SignInType) {

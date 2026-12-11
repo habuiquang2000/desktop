@@ -34,21 +34,41 @@ export async function findGenericTrampolineAccount(
 ) {
   const parsedUrl = new URL(remoteUrl)
   const endpoint = urlWithoutCredentials(remoteUrl)
+  const candidateEndpoints = Array.from(
+    new Set([endpoint, parsedUrl.origin, `${parsedUrl.origin}/`])
+  )
 
-  const login =
-    parsedUrl.username === ''
-      ? getGenericUsername(endpoint)
-      : parsedUrl.username
+  let login: string | null =
+    parsedUrl.username === '' ? null : parsedUrl.username
+  let matchedEndpoint = endpoint
+
+  if (login === null) {
+    for (const candidate of candidateEndpoints) {
+      const storedLogin = getGenericUsername(candidate)
+      if (storedLogin) {
+        login = storedLogin
+        matchedEndpoint = candidate
+        break
+      }
+    }
+  }
 
   if (!login) {
     return undefined
   }
 
-  const token = await memoizedGetGenericPassword(
-    trampolineToken,
-    endpoint,
-    login
+  const endpointsToCheck = Array.from(
+    new Set([matchedEndpoint, ...candidateEndpoints])
   )
+
+  let token: string | null = null
+  for (const candidate of endpointsToCheck) {
+    token = await memoizedGetGenericPassword(trampolineToken, candidate, login)
+    if (token) {
+      matchedEndpoint = candidate
+      break
+    }
+  }
 
   if (!token) {
     // We have a username but no password, that warrants a warning
@@ -56,5 +76,5 @@ export async function findGenericTrampolineAccount(
     return undefined
   }
 
-  return { login, endpoint, token }
+  return { login, endpoint: matchedEndpoint, token }
 }

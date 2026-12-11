@@ -81,6 +81,11 @@ export class Start extends React.Component<IStartProps, {}> {
             <LinkButton className="skip-button" onClick={this.skip}>
               Skip this step
             </LinkButton>
+            <p className="welcome-text">
+              <LinkButton onClick={this.signInToOtherGitHost}>
+                Sign in to GitLab, Bitbucket, or another Git host
+              </LinkButton>
+            </p>
           </div>
         </div>
 
@@ -114,6 +119,12 @@ export class Start extends React.Component<IStartProps, {}> {
 
     this.props.advance(WelcomeStep.SignInToDotComWithBrowser)
     this.props.dispatcher.requestBrowserAuthenticationToDotcom()
+  }
+
+  private signInToOtherGitHost = () => {
+    this.props.dispatcher.showGenericGitAccountSignInDialog(undefined, () => {
+      this.props.advance(WelcomeStep.ConfigureGit)
+    })
   }
 
   private cancelBrowserAuth = () => {
