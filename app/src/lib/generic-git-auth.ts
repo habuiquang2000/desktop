@@ -12,17 +12,31 @@ export interface IGitHostPreset {
   readonly id: string
   readonly name: string
   readonly url: string
+  readonly urlPlaceholder?: string
   readonly usernameHint: string
   readonly tokenHelpUrl?: string
 }
 
+export const GitLabPresetId = 'gitlab'
+export const GitLabSelfManagedPresetId = 'gitlab-local'
+export const GiteaSelfHostedPresetId = 'gitea-local'
 export const CustomGitHostPresetId = 'custom'
 
 export const GitHostPresets: ReadonlyArray<IGitHostPreset> = [
   {
-    id: 'gitlab',
+    id: GitLabPresetId,
     name: 'GitLab',
     url: 'https://gitlab.com',
+    urlPlaceholder: 'https://gitlab.com',
+    usernameHint: 'GitLab username (or oauth2)',
+    tokenHelpUrl:
+      'https://docs.gitlab.com/ee/user/profile/personal_access_tokens.html',
+  },
+  {
+    id: GitLabSelfManagedPresetId,
+    name: 'GitLab (Self-Managed / Local)',
+    url: '',
+    urlPlaceholder: 'http://gitlab.local or https://gitlab.example.com',
     usernameHint: 'GitLab username (or oauth2)',
     tokenHelpUrl:
       'https://docs.gitlab.com/ee/user/profile/personal_access_tokens.html',
@@ -31,6 +45,7 @@ export const GitHostPresets: ReadonlyArray<IGitHostPreset> = [
     id: 'bitbucket',
     name: 'Bitbucket',
     url: 'https://bitbucket.org',
+    urlPlaceholder: 'https://bitbucket.org',
     usernameHint: 'Bitbucket username',
     tokenHelpUrl:
       'https://support.atlassian.com/bitbucket-cloud/docs/app-passwords/',
@@ -39,6 +54,7 @@ export const GitHostPresets: ReadonlyArray<IGitHostPreset> = [
     id: 'codeberg',
     name: 'Codeberg',
     url: 'https://codeberg.org',
+    urlPlaceholder: 'https://codeberg.org',
     usernameHint: 'Codeberg username',
     tokenHelpUrl: 'https://docs.codeberg.org/security/access-tokens/',
   },
@@ -46,12 +62,25 @@ export const GitHostPresets: ReadonlyArray<IGitHostPreset> = [
     id: 'gitea',
     name: 'Gitea',
     url: 'https://gitea.com',
+    urlPlaceholder: 'https://gitea.com',
     usernameHint: 'Gitea username',
+    tokenHelpUrl:
+      'https://docs.gitea.com/development/api-usage#generating-and-listing-api-tokens',
+  },
+  {
+    id: GiteaSelfHostedPresetId,
+    name: 'Gitea / Forgejo (Self-Hosted / Local)',
+    url: '',
+    urlPlaceholder: 'http://git.local:3000 or https://git.example.com',
+    usernameHint: 'Gitea / Forgejo username',
+    tokenHelpUrl:
+      'https://docs.gitea.com/development/api-usage#generating-and-listing-api-tokens',
   },
   {
     id: 'azure-devops',
     name: 'Azure DevOps',
     url: 'https://dev.azure.com',
+    urlPlaceholder: 'https://dev.azure.com',
     usernameHint: 'Organization or username',
     tokenHelpUrl:
       'https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate',
@@ -60,6 +89,7 @@ export const GitHostPresets: ReadonlyArray<IGitHostPreset> = [
     id: CustomGitHostPresetId,
     name: 'Other Git server',
     url: '',
+    urlPlaceholder: 'https://git.example.com or http://localhost:3000',
     usernameHint: 'Username',
   },
 ]
@@ -71,8 +101,23 @@ export function findGitHostPreset(
   endpoint: string
 ): IGitHostPreset | undefined {
   try {
-    const origin = new URL(endpoint).origin
-    return GitHostPresets.find(preset => preset.url === origin)
+    const parsed = new URL(endpoint)
+    const exactMatch = GitHostPresets.find(
+      preset => preset.url.length > 0 && preset.url === parsed.origin
+    )
+    if (exactMatch !== undefined) {
+      return exactMatch
+    }
+
+    const hostname = parsed.hostname.toLowerCase()
+    if (hostname.includes('gitlab')) {
+      return GitHostPresets.find(p => p.id === GitLabSelfManagedPresetId)
+    }
+    if (hostname.includes('gitea') || hostname.includes('forgejo')) {
+      return GitHostPresets.find(p => p.id === GiteaSelfHostedPresetId)
+    }
+
+    return undefined
   } catch {
     return undefined
   }
@@ -94,9 +139,24 @@ export function getFriendlyGenericHostName(endpoint: string): string {
   }
 }
 
+function isLikelyLocalHost(inputWithoutProtocol: string): boolean {
+  const authority = inputWithoutProtocol.split('/')[0]?.toLowerCase() ?? ''
+  const hostname = authority.startsWith('[')
+    ? authority.slice(0, authority.indexOf(']') + 1)
+    : authority.split(':')[0] ?? ''
+
+  return (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '[::1]' ||
+    hostname.endsWith('.local')
+  )
+}
+
 /**
  * Validate and normalize a third-party Git server URL to its origin
- * (e.g. `gitlab.com/group/repo` -> `https://gitlab.com`).
+ * (e.g. `gitlab.com/group/repo` -> `https://gitlab.com`,
+ * `gitlab.local:8080` -> `http://gitlab.local:8080`).
  */
 export function normalizeGenericGitEndpoint(input: string): string {
   const trimmed = input.trim()
@@ -104,9 +164,10 @@ export function normalizeGenericGitEndpoint(input: string): string {
     throw new Error('Please enter a Git server URL.')
   }
 
-  const withProtocol = /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//.test(trimmed)
+  const hasProtocol = /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//.test(trimmed)
+  const withProtocol = hasProtocol
     ? trimmed
-    : `https://${trimmed}`
+    : `${isLikelyLocalHost(trimmed) ? 'http' : 'https'}://${trimmed}`
 
   let parsed: URL
   try {

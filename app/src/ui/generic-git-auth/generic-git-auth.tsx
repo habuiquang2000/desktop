@@ -7,6 +7,7 @@ import { OkCancelButtonGroup } from '../dialog/ok-cancel-button-group'
 import { Ref } from '../lib/ref'
 import { LinkButton } from '../lib/link-button'
 import { PasswordTextBox } from '../lib/password-text-box'
+import { findGitHostPreset } from '../../lib/generic-git-auth'
 
 interface IGenericGitAuthenticationProps {
   /** The remote url with which the user tried to authenticate. */
@@ -43,6 +44,10 @@ export class GenericGitAuthentication extends React.Component<
 
   public render() {
     const disabled = !this.state.password.length || !this.state.username.length
+    const preset = findGitHostPreset(this.props.remoteUrl)
+    const tokenHelpUrl =
+      preset?.tokenHelpUrl ??
+      'https://github.com/desktop/desktop/tree/development/docs/integrations'
     return (
       <Dialog
         id="generic-git-auth"
@@ -90,9 +95,11 @@ export class GenericGitAuthentication extends React.Component<
             <div id="generic-git-auth-password-description">
               Depending on your repository's hosting service, you might need to
               use a Personal Access Token (PAT) as your password. Learn more
-              about creating a PAT in our{' '}
-              <LinkButton uri="https://github.com/desktop/desktop/tree/development/docs/integrations">
-                integration docs
+              about creating a PAT in{' '}
+              <LinkButton uri={tokenHelpUrl}>
+                {preset?.tokenHelpUrl
+                  ? `${preset.name} token documentation`
+                  : 'our integration docs'}
               </LinkButton>
               .
             </div>

@@ -115,9 +115,11 @@ export class GenericGitAccountSignIn extends React.Component<
               label="Server address"
               value={this.state.serverUrl}
               onValueChanged={this.onServerUrlChange}
-              placeholder="https://gitlab.com"
+              placeholder={
+                selectedPreset.urlPlaceholder ?? 'https://gitlab.com'
+              }
               disabled={this.state.loading}
-              autoFocus={this.state.presetId === CustomGitHostPresetId}
+              autoFocus={selectedPreset.url.length === 0}
             />
           </Row>
 
@@ -128,7 +130,7 @@ export class GenericGitAccountSignIn extends React.Component<
               onValueChanged={this.onUsernameChange}
               placeholder={selectedPreset.usernameHint}
               disabled={this.state.loading}
-              autoFocus={this.state.presetId !== CustomGitHostPresetId}
+              autoFocus={selectedPreset.url.length > 0}
             />
           </Row>
 
@@ -168,16 +170,20 @@ export class GenericGitAccountSignIn extends React.Component<
   private onPresetChange = (event: React.FormEvent<HTMLSelectElement>) => {
     const presetId = event.currentTarget.value
     const preset = GitHostPresets.find(p => p.id === presetId)
-    this.setState(prevState => ({
-      presetId,
-      serverUrl:
-        preset && preset.id !== CustomGitHostPresetId
+    this.setState(prevState => {
+      const prevPreset = GitHostPresets.find(p => p.id === prevState.presetId)
+      const nextUrl =
+        preset && preset.url.length > 0
           ? preset.url
-          : prevState.presetId !== CustomGitHostPresetId
+          : prevPreset && prevPreset.url.length > 0
           ? ''
-          : prevState.serverUrl,
-      error: null,
-    }))
+          : prevState.serverUrl
+      return {
+        presetId,
+        serverUrl: nextUrl,
+        error: null,
+      }
+    })
   }
 
   private onServerUrlChange = (serverUrl: string) => {

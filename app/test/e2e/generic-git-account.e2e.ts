@@ -142,6 +142,62 @@ test.describe('External Git account login (packaged)', () => {
       ).toBeHidden({ timeout: 5000 })
 
       await preferencesDialog.locator('button[aria-label="Close"]').click()
+
+      // Also verify GitLab Local (self-managed) preset and Clone -> URL sign-in link
+      await mainWindow.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        require('electron').ipcRenderer.emit(
+          'menu-event',
+          {},
+          'clone-repository'
+        )
+      })
+      const cloneDialog = mainWindow.locator('dialog.clone-repository')
+      await expect(cloneDialog).toBeVisible({ timeout: 5000 })
+
+      await cloneDialog
+        .locator('button.tab-bar-item', { hasText: 'URL' })
+        .click()
+      await cloneDialog
+        .locator('a', {
+          hasText: 'Sign in to GitLab, GitLab Local, or another Git host',
+        })
+        .click()
+
+      await expect(signInDialog).toBeVisible({ timeout: 5000 })
+      await signInDialog.getByLabel('Git host').selectOption('gitlab-local')
+      await signInDialog.getByLabel('Server address').fill('gitlab.local:8080')
+      await signInDialog.getByLabel('Username').fill('local-gitlab-user')
+      await signInDialog
+        .getByLabel('Personal Access Token / Password')
+        .fill('glpat-local-token')
+      await signInDialog.locator('button[type="submit"]').click()
+
+      await expect(signInDialog).toBeHidden({ timeout: 5000 })
+      await cloneDialog.locator('button[aria-label="Close"]').click()
+
+      await openPreferences()
+      await expect(preferencesDialog).toBeVisible({ timeout: 10000 })
+      await accountsTab.click()
+
+      await expect(
+        preferencesDialog.locator('.name', {
+          hasText: 'GitLab (Self-Managed / Local) (gitlab.local:8080)',
+        })
+      ).toBeVisible()
+      await expect(
+        preferencesDialog.locator('.login', { hasText: '@local-gitlab-user' })
+      ).toBeVisible()
+
+      const localRow = preferencesDialog.locator('.account-info', {
+        hasText: '@local-gitlab-user',
+      })
+      await localRow.locator('button', { hasText: /sign out/i }).click()
+      await expect(
+        preferencesDialog.locator('.login', { hasText: '@local-gitlab-user' })
+      ).toBeHidden({ timeout: 5000 })
+
+      await preferencesDialog.locator('button[aria-label="Close"]').click()
     } finally {
       await electronApp.close()
       fs.rmSync(userDataDir, { recursive: true, force: true })

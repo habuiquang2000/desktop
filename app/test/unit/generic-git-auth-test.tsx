@@ -6,6 +6,7 @@ import {
   findGitHostPreset,
   genericGitAuthUsernameKeyPrefix,
   getFriendlyGenericHostName,
+  GitLabSelfManagedPresetId,
   listGenericGitAccounts,
   normalizeGenericGitEndpoint,
   setGenericCredential,
@@ -32,12 +33,32 @@ describe('generic-git-auth', () => {
       normalizeGenericGitEndpoint('http://git.local:3000/user/repo'),
       'http://git.local:3000'
     )
+    assert.strictEqual(
+      normalizeGenericGitEndpoint('localhost:8080'),
+      'http://localhost:8080'
+    )
+    assert.strictEqual(
+      normalizeGenericGitEndpoint('gitlab.local:8929/team/repo'),
+      'http://gitlab.local:8929'
+    )
+    assert.strictEqual(
+      normalizeGenericGitEndpoint('https://gitlab.local'),
+      'https://gitlab.local'
+    )
     assert.throws(() => normalizeGenericGitEndpoint(''))
     assert.throws(() => normalizeGenericGitEndpoint('ssh://gitlab.com'))
   })
 
   it('identifies known presets and friendly host names', () => {
     assert.strictEqual(findGitHostPreset('https://gitlab.com')?.name, 'GitLab')
+    assert.strictEqual(
+      findGitHostPreset('http://gitlab.local:8080')?.id,
+      GitLabSelfManagedPresetId
+    )
+    assert.strictEqual(
+      getFriendlyGenericHostName('http://gitlab.local:8080'),
+      'GitLab (Self-Managed / Local)'
+    )
     assert.strictEqual(
       getFriendlyGenericHostName('https://bitbucket.org'),
       'Bitbucket'

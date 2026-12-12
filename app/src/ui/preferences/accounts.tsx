@@ -162,8 +162,9 @@ export class Accounts extends React.Component<IAccountsProps, {}> {
           onAction={this.onGenericGitSignIn}
         >
           <div>
-            Sign in to GitLab, Bitbucket, Codeberg, Gitea, Azure DevOps, or
-            another Git server using a Personal Access Token or password.
+            Sign in to GitLab (including GitLab Local / Self-Managed),
+            Bitbucket, Codeberg, Gitea, Azure DevOps, or another Git server
+            using a Personal Access Token or password.
           </div>
         </CallToAction>
       )

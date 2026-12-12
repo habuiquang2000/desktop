@@ -79,9 +79,21 @@ export async function findShellOrDefault(shell: Shell): Promise<AnyFoundShell> {
   const found = available.find(s => s.shell === shell)
   if (found) {
     return found
-  } else {
-    return available.find(s => s.shell === Default)!
   }
+
+  const defaultShell = available.find(s => s.shell === Default)
+  if (defaultShell) {
+    return defaultShell
+  }
+
+  if (available.length > 0) {
+    return available[0]
+  }
+
+  const label = __DARWIN__ ? 'Settings' : 'Options'
+  throw new ShellError(
+    `Could not find an available shell. Please open ${label} and select an available shell.`
+  )
 }
 
 /** Launch the given shell at the path. */
@@ -90,6 +102,13 @@ export async function launchShell(
   path: string,
   onError: (error: Error) => void
 ): Promise<void> {
+  if (!shell) {
+    const label = __DARWIN__ ? 'Settings' : 'Options'
+    throw new ShellError(
+      `Could not find an available shell. Please open ${label} and select an available shell.`
+    )
+  }
+
   // We have to manually cast the wider `Shell` type into the platform-specific
   // type. This is less than ideal, but maybe the best we can do without
   // platform-specific build targets.

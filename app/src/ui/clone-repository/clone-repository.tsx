@@ -35,6 +35,7 @@ import { isTopMostDialog } from '../dialog/is-top-most'
 import memoizeOne from 'memoize-one'
 import { groupAccountsByHost } from '../../lib/group-accounts-by-host'
 import { SignInResult } from '../../lib/stores/sign-in-store'
+import { normalizeGenericGitEndpoint } from '../../lib/generic-git-auth'
 import { LinkButton } from '../lib/link-button'
 import { Row } from '../lib/row'
 import {
@@ -408,6 +409,7 @@ export class CloneRepository extends React.Component<
             onChooseDirectory={this.onChooseDirectory}
             mirror={tabState.mirror}
             onMirrorChanged={this.onMirrorChanged}
+            onSignInToGitHost={this.signInToOtherGitHost}
           />
         )
 
@@ -612,6 +614,26 @@ export class CloneRepository extends React.Component<
       undefined,
       this.onSignInResult
     )
+  }
+
+  private signInToOtherGitHost = () => {
+    const rawUrl = this.state.urlTabState.url.trim()
+    let initialEndpoint: string | undefined
+    if (rawUrl.length > 0 && rawUrl.includes('.')) {
+      try {
+        initialEndpoint = normalizeGenericGitEndpoint(rawUrl)
+      } catch {
+        initialEndpoint = undefined
+      }
+    } else if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+      try {
+        initialEndpoint = normalizeGenericGitEndpoint(rawUrl)
+      } catch {
+        initialEndpoint = undefined
+      }
+    }
+
+    this.props.dispatcher.showGenericGitAccountSignInDialog(initialEndpoint)
   }
 
   private onFilterTextChanged = (filterText: string) => {

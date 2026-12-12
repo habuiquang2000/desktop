@@ -312,6 +312,7 @@ import { CloneRepositoryOptions } from '../../models/clone-options'
 import {
   Default as DefaultShell,
   findShellOrDefault,
+  getAvailableShells,
   launchCustomShell,
   launchShell,
   parse as parseShell,
@@ -2890,8 +2891,10 @@ export class AppStore extends TypedBaseStore<IAppState> {
       await this.lookupSelectedExternalEditor()
     ).catch(e => log.error('Failed resolving current editor at startup', e))
 
-    const shellValue = localStorage.getItem(shellKey)
-    this.selectedShell = shellValue ? parseShell(shellValue) : DefaultShell
+    this.selectedShell = await this.lookupSelectedShell().catch(e => {
+      log.error('Failed resolving current shell at startup', e)
+      return DefaultShell
+    })
 
     this.updateMenuLabelsForSelectedRepository()
 
@@ -3206,6 +3209,32 @@ export class AppStore extends TypedBaseStore<IAppState> {
     }
 
     return null
+  }
+
+  private async lookupSelectedShell(): Promise<Shell> {
+    const availableShells = (await getAvailableShells()).map(
+      found => found.shell
+    )
+
+    const value = localStorage.getItem(shellKey)
+    if (value) {
+      const parsed = parseShell(value)
+      if (availableShells.includes(parsed)) {
+        return parsed
+      }
+    }
+
+    if (availableShells.includes(DefaultShell)) {
+      return DefaultShell
+    }
+
+    if (availableShells.length > 0) {
+      const firstAvailable = availableShells[0]
+      localStorage.setItem(shellKey, firstAvailable)
+      return firstAvailable
+    }
+
+    return DefaultShell
   }
 
   /**

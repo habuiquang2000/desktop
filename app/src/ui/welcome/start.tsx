@@ -83,7 +83,7 @@ export class Start extends React.Component<IStartProps, {}> {
             </LinkButton>
             <p className="welcome-text">
               <LinkButton onClick={this.signInToOtherGitHost}>
-                Sign in to GitLab, Bitbucket, or another Git host
+                Sign in to GitLab, GitLab Local, Bitbucket, or another Git host
               </LinkButton>
             </p>
           </div>

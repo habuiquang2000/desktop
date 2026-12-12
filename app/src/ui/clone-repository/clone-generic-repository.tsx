@@ -5,6 +5,7 @@ import { Row } from '../lib/row'
 import { DialogContent } from '../dialog'
 import { Ref } from '../lib/ref'
 import { Checkbox, CheckboxValue } from '../lib/checkbox'
+import { LinkButton } from '../lib/link-button'
 
 interface ICloneGenericRepositoryProps {
   /** The URL to clone. */
@@ -29,6 +30,12 @@ interface ICloneGenericRepositoryProps {
 
   /** Called when the mirror checkbox changes. */
   readonly onMirrorChanged?: (mirror: boolean) => void
+
+  /**
+   * Called when the user wants to sign in to a third-party Git host
+   * (such as GitLab, GitLab Local, Bitbucket, etc.).
+   */
+  readonly onSignInToGitHost?: () => void
 }
 
 /** The component for cloning a repository. */
@@ -77,6 +84,14 @@ export class CloneGenericRepository extends React.Component<
               }
               onChange={this.onMirrorCheckboxChanged}
             />
+          </Row>
+        )}
+
+        {this.props.onSignInToGitHost !== undefined && (
+          <Row>
+            <LinkButton onClick={this.props.onSignInToGitHost}>
+              Sign in to GitLab, GitLab Local, or another Git host
+            </LinkButton>
           </Row>
         )}
       </DialogContent>
