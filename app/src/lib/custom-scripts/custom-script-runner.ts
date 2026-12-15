@@ -102,6 +102,137 @@ export function getScriptExecutionEnvironment(): NodeJS.ProcessEnv {
   return env
 }
 
+/**
+ * End a script process and everything it started. On Windows `taskkill /t`
+ * walks the tree; elsewhere the script runs as its own process group leader
+ * (see `detached` in run()), so signalling the negative pid reaches the group.
+ */
+function killProcessTree(child: ChildProcess, key: string): void {
+  const pid = child.pid
+  if (pid === undefined) {
+    return
+  }
+
+  try {
+    if (process.platform === 'win32') {
+      const killer = spawn('taskkill', ['/pid', String(pid), '/t', '/f'], {
+        windowsHide: true,
+      })
+      killer.on('error', e => {
+        log.warn(`Failed to run taskkill for repository ${key}`, e)
+        child.kill()
+      })
+      return
+    }
+
+    process.kill(-pid, 'SIGTERM')
+  } catch (e) {
+    log.warn(`Failed to kill process group for repository ${key}`, e)
+    try {
+      child.kill('SIGTERM')
+    } catch (err) {
+      log.warn(`Failed to kill process for repository ${key}`, err)
+    }
+  }
+}
+
+export interface IExternalTerminalLaunch {
+  readonly file: string
+  readonly args: ReadonlyArray<string>
+  /** Whether to run through the system shell (kept for Windows `start`). */
+  readonly shell?: boolean
+}
+
+/** Quote text for an AppleScript string literal. */
+function quoteAppleScriptString(text: string): string {
+  return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+}
+
+/** Quote an argument for a POSIX shell. */
+function quotePosixShellArgument(arg: string): string {
+  return `'${arg.replace(/'/g, `'\\''`)}'`
+}
+
+/**
+ * Linux terminal emulators in order of preference, with the arguments that
+ * make each one run a program given as separate argv entries.
+ */
+const LinuxTerminals: ReadonlyArray<{
+  readonly name: string
+  readonly execArgs: ReadonlyArray<string>
+}> = [
+  { name: 'x-terminal-emulator', execArgs: ['-e'] },
+  { name: 'gnome-terminal', execArgs: ['--'] },
+  { name: 'konsole', execArgs: ['-e'] },
+  { name: 'xfce4-terminal', execArgs: ['-x'] },
+  { name: 'kitty', execArgs: [] },
+  { name: 'alacritty', execArgs: ['-e'] },
+  { name: 'wezterm', execArgs: ['start', '--'] },
+  { name: 'xterm', execArgs: ['-e'] },
+]
+
+/**
+ * Work out how to open the user's terminal running `command` in
+ * `workingDirectory`. Returns null when no terminal can be found.
+ *
+ * The command is user-defined shell text and is run as such; the working
+ * directory is always quoted, so a path cannot inject commands.
+ */
+export function getExternalTerminalLaunch(
+  command: string,
+  workingDirectory: string,
+  platform: NodeJS.Platform,
+  findExecutable: (name: string) => string | null = name =>
+    which.sync(name, { nothrow: true })
+): IExternalTerminalLaunch | null {
+  if (platform === 'win32') {
+    // `start` opens a new console window running the command.
+    return {
+      file: 'cmd.exe',
+      args: ['/c', 'start', 'cmd.exe', '/k', command],
+      shell: true,
+    }
+  }
+
+  const shellScript = `cd ${quotePosixShellArgument(
+    workingDirectory
+  )} && ${command}`
+
+  if (platform === 'darwin') {
+    return {
+      file: 'osascript',
+      args: [
+        '-e',
+        `tell application "Terminal" to do script ${quoteAppleScriptString(
+          shellScript
+        )}`,
+        '-e',
+        'tell application "Terminal" to activate',
+      ],
+    }
+  }
+
+  const program = ['bash', '-c', `${shellScript}; exec bash`]
+
+  const preferred = process.env.TERMINAL
+  if (preferred && findExecutable(preferred) !== null) {
+    const known = LinuxTerminals.find(t => t.name === Path.basename(preferred))
+    return {
+      file: preferred,
+      args: [...(known?.execArgs ?? ['-e']), ...program],
+    }
+  }
+
+  for (const terminal of LinuxTerminals) {
+    const file = findExecutable(terminal.name)
+    if (file !== null) {
+      return { file, args: [...terminal.execArgs, ...program] }
+    }
+  }
+
+  return null
+}
+
 export class CustomScriptRunner {
   private static instance: CustomScriptRunner | null = null
 
@@ -220,10 +351,13 @@ export class CustomScriptRunner {
           windowsHide: true,
         })
       } else {
+        // Run in its own process group so stop() can end the whole tree
+        // (e.g. `npm run dev` and the server it starts), not only the shell.
         child = spawn(shellExec, shellArgs, {
           cwd: workingDirectory,
           env,
           windowsHide: true,
+          detached: true,
         })
       }
     } catch (err) {
@@ -310,24 +444,33 @@ export class CustomScriptRunner {
       appendOutput(`[antigravity] Process error: ${err.message}`, true)
     })
 
-    child.on('close', code => {
+    child.on('close', (code, signal) => {
+      // stop() detaches the process from this repository straight away, and a
+      // new run may have started since. Only the current run may update the
+      // state, otherwise a late 'close' would overwrite the newer run.
+      if (this.processes.get(key) !== child) {
+        return
+      }
+
       this.processes.delete(key)
       const current = this.executionStates.get(key)
       const endTime = Date.now()
       const elapsedSeconds = ((endTime - startTime) / 1000).toFixed(2)
+      const outcome =
+        code === null
+          ? `was terminated by signal ${signal ?? 'unknown'}`
+          : `finished with exit code ${code}`
 
       const finalOutput = [
         ...(current?.output || []),
         `------------------------------------------------------------`,
-        `[antigravity] Process finished with exit code ${
-          code ?? 0
-        } in ${elapsedSeconds}s`,
+        `[antigravity] Process ${outcome} in ${elapsedSeconds}s`,
       ]
 
       const finalState: IScriptRunState = {
         script,
         status: code === 0 ? 'success' : 'failed',
-        exitCode: code ?? 0,
+        exitCode: code,
         startTime,
         endTime,
         output: finalOutput,
@@ -348,15 +491,7 @@ export class CustomScriptRunner {
       return
     }
 
-    try {
-      if (process.platform === 'win32' && child.pid) {
-        spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'])
-      } else if (child.pid) {
-        child.kill('SIGTERM')
-      }
-    } catch (e) {
-      log.warn(`Failed to kill process for repository ${key}`, e)
-    }
+    killProcessTree(child, key)
 
     this.processes.delete(key)
     const current = this.executionStates.get(key)
@@ -382,67 +517,18 @@ export class CustomScriptRunner {
     workingDirectory: string
   ): void {
     const key = this.getRepoKey(repository)
-    const isWindows = process.platform === 'win32'
     const env = getScriptExecutionEnvironment()
+    const startTime = Date.now()
 
-    try {
-      if (isWindows) {
-        spawn('cmd.exe', ['/c', 'start', 'cmd.exe', '/k', script.command], {
-          cwd: workingDirectory,
-          env,
-          shell: true,
-          detached: true,
-        })
-      } else {
-        const isMac = process.platform === 'darwin'
-        if (isMac) {
-          spawn(
-            'osascript',
-            [
-              '-e',
-              `tell application "Terminal" to do script "cd '${workingDirectory}' && ${script.command}"`,
-            ],
-            { detached: true }
-          )
-        } else {
-          spawn(
-            'x-terminal-emulator',
-            [
-              '-e',
-              `bash -c "cd '${workingDirectory}' && ${script.command}; exec bash"`,
-            ],
-            { detached: true }
-          )
-        }
-      }
-
-      const terminalState: IScriptRunState = {
-        script,
-        status: 'success',
-        exitCode: 0,
-        startTime: Date.now(),
-        endTime: Date.now(),
-        output: [
-          `[antigravity] Launched script in external terminal: ${script.command}`,
-          `[antigravity] Working Directory: ${workingDirectory}`,
-        ],
-      }
-      this.executionStates.set(key, terminalState)
-      this.emitter.emit('execution-changed', {
-        repoKey: key,
-        state: terminalState,
-      })
-    } catch (err) {
+    const setFailed = (message: string) => {
       const errorState: IScriptRunState = {
         script,
         status: 'failed',
         exitCode: -1,
-        startTime: Date.now(),
+        startTime,
         endTime: Date.now(),
         output: [
-          `[antigravity] Failed to launch external terminal: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
+          `[antigravity] Failed to launch external terminal: ${message}`,
         ],
       }
       this.executionStates.set(key, errorState)
@@ -451,5 +537,53 @@ export class CustomScriptRunner {
         state: errorState,
       })
     }
+
+    const launch = getExternalTerminalLaunch(
+      script.command,
+      workingDirectory,
+      process.platform
+    )
+    if (launch === null) {
+      setFailed(
+        'No supported terminal emulator was found. Set the TERMINAL environment variable to your terminal.'
+      )
+      return
+    }
+
+    let child: ChildProcess
+    try {
+      child = spawn(launch.file, launch.args, {
+        cwd: workingDirectory,
+        env,
+        detached: true,
+        stdio: 'ignore',
+        shell: launch.shell,
+      })
+    } catch (err) {
+      setFailed(err instanceof Error ? err.message : String(err))
+      return
+    }
+
+    // Spawn failures such as ENOENT arrive asynchronously; without a listener
+    // the 'error' event would throw.
+    child.on('error', err => setFailed(err.message))
+    child.unref()
+
+    const terminalState: IScriptRunState = {
+      script,
+      status: 'success',
+      exitCode: 0,
+      startTime,
+      endTime: Date.now(),
+      output: [
+        `[antigravity] Launched script in external terminal: ${script.command}`,
+        `[antigravity] Working Directory: ${workingDirectory}`,
+      ],
+    }
+    this.executionStates.set(key, terminalState)
+    this.emitter.emit('execution-changed', {
+      repoKey: key,
+      state: terminalState,
+    })
   }
 }

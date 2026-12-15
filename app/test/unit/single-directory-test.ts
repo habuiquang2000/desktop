@@ -12,6 +12,7 @@ import {
   getProfileGitConfigPath,
   ensureSingleDirectoryStructure,
   mergeAllDataToOne,
+  LegacyMergeMarkerFileName,
 } from '../../src/lib/single-directory'
 
 describe('single-directory', () => {
@@ -62,6 +63,9 @@ describe('single-directory', () => {
 
     try {
       process.env.GITHUB_DESKTOP_HOME = tempDir
+      // Mark the legacy merge as done so the test never copies real user data.
+      Fs.mkdirSync(tempDir, { recursive: true })
+      Fs.writeFileSync(Path.join(tempDir, LegacyMergeMarkerFileName), 'test')
       ensureSingleDirectoryStructure()
 
       assert.ok(Fs.existsSync(tempDir), 'root directory must exist')
@@ -97,18 +101,40 @@ describe('single-directory', () => {
     }
   })
 
-  it('merges legacy data and repositories into single directory', () => {
+  it('merges legacy dev data once, skipping lock files and repositories', () => {
     const originalHome = process.env.GITHUB_DESKTOP_HOME
     const tempDir = Path.join(Os.tmpdir(), `gh-single-dir-merge-${Date.now()}`)
+    const singleDir = Path.join(tempDir, 'unified')
+    const legacyDir = Path.join(tempDir, 'GitHub Desktop-dev')
 
     try {
-      process.env.GITHUB_DESKTOP_HOME = tempDir
-      ensureSingleDirectoryStructure()
-      mergeAllDataToOne()
+      Fs.mkdirSync(Path.join(legacyDir, 'IndexedDB'), { recursive: true })
+      Fs.writeFileSync(Path.join(legacyDir, 'IndexedDB', 'db'), 'legacy')
+      Fs.writeFileSync(Path.join(legacyDir, 'SingletonLock'), 'lock')
+      Fs.writeFileSync(Path.join(legacyDir, 'existing.json'), 'legacy')
+      Fs.mkdirSync(singleDir, { recursive: true })
+      Fs.writeFileSync(Path.join(singleDir, 'existing.json'), 'current')
 
-      assert.ok(Fs.existsSync(tempDir))
-      assert.ok(Fs.existsSync(Path.join(tempDir, 'profile')))
-      assert.ok(Fs.existsSync(Path.join(tempDir, 'repo tree')))
+      process.env.GITHUB_DESKTOP_HOME = singleDir
+      mergeAllDataToOne(legacyDir)
+
+      assert.strictEqual(
+        Fs.readFileSync(Path.join(singleDir, 'IndexedDB', 'db'), 'utf8'),
+        'legacy'
+      )
+      assert.ok(!Fs.existsSync(Path.join(singleDir, 'SingletonLock')))
+      assert.strictEqual(
+        Fs.readFileSync(Path.join(singleDir, 'existing.json'), 'utf8'),
+        'current',
+        'existing files must not be overwritten'
+      )
+      assert.ok(Fs.existsSync(Path.join(singleDir, LegacyMergeMarkerFileName)))
+
+      // A second run must not copy anything, even new legacy items.
+      Fs.writeFileSync(Path.join(legacyDir, 'later.json'), 'later')
+      mergeAllDataToOne(legacyDir)
+      assert.ok(!Fs.existsSync(Path.join(singleDir, 'later.json')))
+      assert.ok(!Fs.existsSync(Path.join(singleDir, 'repo tree', 'later')))
     } finally {
       if (originalHome !== undefined) {
         process.env.GITHUB_DESKTOP_HOME = originalHome

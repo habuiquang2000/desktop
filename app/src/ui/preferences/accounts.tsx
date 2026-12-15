@@ -13,6 +13,7 @@ import {
 import { IMenuItem, showContextualMenu } from '../../lib/menu-item'
 import { Octicon } from '../octicons'
 import * as octicons from '../octicons/octicons.generated'
+import { isGitLabEndpoint, verifyGitLabAccount } from '../../lib/gitlab-api'
 
 interface IAccountsProps {
   readonly accounts: ReadonlyArray<Account>
@@ -24,6 +25,14 @@ interface IAccountsProps {
   readonly onLogout: (account: Account) => void
   readonly onGenericGitLogout?: (account: IGenericGitAccountSummary) => void
   readonly onManageRepositories: (account: Account) => void
+  readonly onGenericGitUpdateToken?: (
+    account: IGenericGitAccountSummary
+  ) => void
+}
+
+interface IAccountsState {
+  /** Verification result per `endpoint::username`; a string is an error. */
+  readonly gitLabStatus: ReadonlyMap<string, 'checking' | 'ok' | string>
 }
 
 /**
@@ -53,7 +62,55 @@ export function sortAccountsForDisplay(
   })
 }
 
-export class Accounts extends React.Component<IAccountsProps, {}> {
+export class Accounts extends React.Component<IAccountsProps, IAccountsState> {
+  public constructor(props: IAccountsProps) {
+    super(props)
+    this.state = { gitLabStatus: new Map() }
+  }
+
+  private setGitLabStatus(key: string, status: string) {
+    this.setState(({ gitLabStatus }) => ({
+      gitLabStatus: new Map(gitLabStatus).set(key, status),
+    }))
+  }
+
+  private onVerifyGitLab = (account: IGenericGitAccountSummary) => {
+    return async () => {
+      const key = `${account.endpoint}::${account.username}`
+      this.setGitLabStatus(key, 'checking')
+      try {
+        await verifyGitLabAccount(account.endpoint, account.username)
+        this.setGitLabStatus(key, 'ok')
+      } catch (e) {
+        this.setGitLabStatus(key, e instanceof Error ? e.message : String(e))
+      }
+    }
+  }
+
+  private onUpdateToken = (account: IGenericGitAccountSummary) => {
+    return () => this.props.onGenericGitUpdateToken?.(account)
+  }
+
+  private renderGitLabStatus(account: IGenericGitAccountSummary) {
+    const status = this.state.gitLabStatus.get(
+      `${account.endpoint}::${account.username}`
+    )
+    if (status === undefined) {
+      return null
+    }
+    const text =
+      status === 'checking'
+        ? 'Checking token…'
+        : status === 'ok'
+        ? 'Token is valid'
+        : status
+    return (
+      <div className="login" role="status">
+        {text}
+      </div>
+    )
+  }
+
   public render() {
     const accounts = sortAccountsForDisplay(this.props.accounts)
     const genericGitAccounts = this.props.genericGitAccounts ?? []
@@ -173,7 +230,19 @@ export class Accounts extends React.Component<IAccountsProps, {}> {
               : `${friendlyHost} (${hostDisplay})`}
           </div>
           <div className="login">@{account.username}</div>
+          {isGitLabEndpoint(account.endpoint) &&
+            this.renderGitLabStatus(account)}
         </div>
+        {isGitLabEndpoint(account.endpoint) && (
+          <>
+            <Button onClick={this.onVerifyGitLab(account)}>
+              {__DARWIN__ ? 'Check Token' : 'Check token'}
+            </Button>
+            <Button onClick={this.onUpdateToken(account)}>
+              {__DARWIN__ ? 'Update Token' : 'Update token'}
+            </Button>
+          </>
+        )}
         <Button onClick={this.onGenericGitLogout(account)}>
           {__DARWIN__ ? 'Sign Out' : 'Sign out'}
         </Button>

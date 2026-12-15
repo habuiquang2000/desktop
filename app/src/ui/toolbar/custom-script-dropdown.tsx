@@ -387,7 +387,7 @@ export class CustomScriptDropdown extends React.Component<
             />
             <span className="last-status-text">
               Last run: <strong>{execution.script.name}</strong> (Exit{' '}
-              {execution.exitCode ?? 0})
+              {execution.exitCode ?? -1})
             </span>
             <span className="last-status-link">View logs</span>
           </div>

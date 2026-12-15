@@ -157,10 +157,17 @@ export async function discoverProjectScripts(
       parsed.scripts !== null
     ) {
       for (const name of Object.keys(parsed.scripts)) {
+        const command = buildNpmRunCommand(name)
+        if (command === null) {
+          log.warn(
+            `Skipping npm script with a name the shell cannot run safely: ${name}`
+          )
+          continue
+        }
         discovered.push({
           id: `pkg:${name}`,
           name,
-          command: `npm run ${name}`,
+          command,
           source: 'package.json',
         })
       }
@@ -215,6 +222,12 @@ export async function discoverProjectScripts(
         )
         const normalizedRelPath = relativePath.split(Path.sep).join('/')
         const scriptCommand = buildCommandForScriptFile(normalizedRelPath, ext)
+        if (scriptCommand === null) {
+          log.warn(
+            `Skipping script with a file name the shell cannot run safely: ${normalizedRelPath}`
+          )
+          continue
+        }
 
         discovered.push({
           id: `file:${normalizedRelPath}`,
@@ -233,34 +246,75 @@ export async function discoverProjectScripts(
 }
 
 /**
- * Format execution command cross-platform for a script file.
+ * Quote a single argument so the platform shell passes it through literally.
+ *
+ * POSIX shells get single quotes, which disable every expansion. On Windows
+ * the command runs through `cmd.exe`, where `%VAR%` and `!VAR!` expand even
+ * inside double quotes and a double quote cannot be escaped. Arguments with
+ * those characters cannot be passed safely, so `null` is returned for them.
  */
-function buildCommandForScriptFile(relativePath: string, ext: string): string {
-  const isWindows = process.platform === 'win32'
+export function quoteShellArgument(
+  arg: string,
+  platform: NodeJS.Platform = process.platform
+): string | null {
+  if (platform === 'win32') {
+    return /["%!\r\n]/.test(arg) ? null : `"${arg}"`
+  }
+
+  return `'${arg.replace(/'/g, `'\\''`)}'`
+}
+
+/**
+ * Build the `npm run` command for a package.json script. Plain names are left
+ * unquoted so the command reads naturally; anything else is quoted.
+ */
+export function buildNpmRunCommand(
+  name: string,
+  platform: NodeJS.Platform = process.platform
+): string | null {
+  if (/^[\w.:@/+-]+$/.test(name)) {
+    return `npm run ${name}`
+  }
+  const quoted = quoteShellArgument(name, platform)
+  return quoted === null ? null : `npm run ${quoted}`
+}
+
+/**
+ * Format execution command cross-platform for a script file. Returns `null`
+ * when the file name cannot be passed to the shell safely.
+ */
+export function buildCommandForScriptFile(
+  relativePath: string,
+  ext: string,
+  platform: NodeJS.Platform = process.platform
+): string | null {
+  const isWindows = platform === 'win32'
+  const localPath = isWindows
+    ? `.\\${relativePath.replace(/\//g, '\\')}`
+    : `./${relativePath}`
+  const quoted = quoteShellArgument(localPath, platform)
+  if (quoted === null) {
+    return null
+  }
 
   switch (ext) {
     case '.ps1':
       return isWindows
-        ? `powershell -ExecutionPolicy Bypass -File ".\\${relativePath.replace(
-            /\//g,
-            '\\'
-          )}"`
-        : `pwsh -File "./${relativePath}"`
+        ? `powershell -ExecutionPolicy Bypass -File ${quoted}`
+        : `pwsh -File ${quoted}`
     case '.sh':
     case '.bash':
-      return isWindows ? `sh "./${relativePath}"` : `bash "./${relativePath}"`
+      return isWindows ? `sh ${quoted}` : `bash ${quoted}`
     case '.bat':
     case '.cmd':
-      return isWindows
-        ? `".\\${relativePath.replace(/\//g, '\\')}"`
-        : `sh "./${relativePath}"`
+      return isWindows ? quoted : `sh ${quoted}`
     case '.py':
-      return `python "./${relativePath}"`
+      return `python ${quoted}`
     case '.js':
-      return `node "./${relativePath}"`
+      return `node ${quoted}`
     case '.ts':
-      return `npx tsx "./${relativePath}"`
+      return `npx tsx ${quoted}`
     default:
-      return `./${relativePath}`
+      return quoted
   }
 }

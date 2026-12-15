@@ -84,57 +84,79 @@ export function getProfileGitConfigPath(): string {
   return Path.join(getProfileDirectoryPath(), '.gitconfig')
 }
 
+/** Name of the marker file written once legacy data has been merged. */
+export const LegacyMergeMarkerFileName = '.legacy-data-merged'
+
 /**
- * Merges legacy separate directories (such as 'GitHub Desktop-dev' and
- * legacy 'Documents/GitHub' repositories) into the single unified directory once.
+ * Chromium/Electron files that belong to a running instance and must never
+ * be copied into another profile.
  */
-export function mergeAllDataToOne(): void {
+const NonCopyableProfileEntries = new Set([
+  'SingletonLock',
+  'SingletonSocket',
+  'SingletonCookie',
+  'lockfile',
+  'LOCK',
+])
+
+/** Returns the legacy data directory used by development builds. */
+export function getLegacyDevDataDirectoryPath(): string {
+  const appData =
+    process.platform === 'win32'
+      ? process.env.APPDATA || Path.join(Os.homedir(), 'AppData', 'Roaming')
+      : process.platform === 'darwin'
+      ? Path.join(Os.homedir(), 'Library', 'Application Support')
+      : process.env.XDG_CONFIG_HOME || Path.join(Os.homedir(), '.config')
+
+  return Path.join(appData, 'GitHub Desktop-dev')
+}
+
+/**
+ * Merges the legacy development data directory ('GitHub Desktop-dev') into
+ * the single unified directory. This runs at most once per unified
+ * directory: a marker file records that the merge has happened, so later
+ * launches do no file system work here.
+ *
+ * Repositories are never copied. Copying working trees duplicated data on
+ * disk, blocked startup and left the app pointing at the original folders.
+ */
+export function mergeAllDataToOne(
+  legacyDevDir: string = getLegacyDevDataDirectoryPath()
+): void {
   const singleDir = getSingleDirectoryPath()
-  const repoTreeDir = getRepoTreeDirectoryPath()
+  const markerPath = Path.join(singleDir, LegacyMergeMarkerFileName)
 
   try {
-    // 1. Detect and merge legacy dev data directory if it exists
-    const appData =
-      process.platform === 'win32'
-        ? process.env.APPDATA || Path.join(Os.homedir(), 'AppData', 'Roaming')
-        : process.platform === 'darwin'
-        ? Path.join(Os.homedir(), 'Library', 'Application Support')
-        : process.env.XDG_CONFIG_HOME || Path.join(Os.homedir(), '.config')
+    if (Fs.existsSync(markerPath)) {
+      return
+    }
 
-    const devDir = Path.join(appData, 'GitHub Desktop-dev')
-    if (Fs.existsSync(devDir) && devDir !== singleDir) {
-      const devItems = Fs.readdirSync(devDir)
-      for (const item of devItems) {
-        const srcPath = Path.join(devDir, item)
+    if (
+      Fs.existsSync(legacyDevDir) &&
+      Path.resolve(legacyDevDir) !== Path.resolve(singleDir)
+    ) {
+      for (const item of Fs.readdirSync(legacyDevDir)) {
+        if (NonCopyableProfileEntries.has(item)) {
+          continue
+        }
+
         const destPath = Path.join(singleDir, item)
-        if (!Fs.existsSync(destPath)) {
-          Fs.cpSync(srcPath, destPath, { recursive: true })
+        if (Fs.existsSync(destPath)) {
+          continue
+        }
+
+        try {
+          Fs.cpSync(Path.join(legacyDevDir, item), destPath, {
+            recursive: true,
+          })
+        } catch (e) {
+          console.error(`Failed to merge legacy data item '${item}'`, e)
         }
       }
     }
 
-    // 2. Detect and copy legacy Documents/GitHub repositories into repo tree
-    const legacyDocsGithub = Path.join(Os.homedir(), 'Documents', 'GitHub')
-    const altDocsGithub = Path.join(Os.homedir(), 'Documents', 'Github')
-    for (const legacyPath of [legacyDocsGithub, altDocsGithub]) {
-      if (Fs.existsSync(legacyPath)) {
-        const repoItems = Fs.readdirSync(legacyPath)
-        for (const repoItem of repoItems) {
-          const srcRepo = Path.join(legacyPath, repoItem)
-          const destRepo = Path.join(repoTreeDir, repoItem)
-          if (Fs.existsSync(srcRepo) && !Fs.existsSync(destRepo)) {
-            try {
-              const stat = Fs.statSync(srcRepo)
-              if (stat.isDirectory()) {
-                Fs.cpSync(srcRepo, destRepo, { recursive: true })
-              }
-            } catch {
-              // Ignore single item error
-            }
-          }
-        }
-      }
-    }
+    Fs.mkdirSync(singleDir, { recursive: true })
+    Fs.writeFileSync(markerPath, new Date().toISOString(), 'utf8')
   } catch (e) {
     console.error('Failed to merge legacy data to single directory', e)
   }
@@ -145,7 +167,7 @@ export function mergeAllDataToOne(): void {
  * - Root unified directory
  * - 'profile' subdirectory with initial .gitconfig including ~/.gitconfig
  * - 'repo tree' subdirectory for cloned repositories
- * - Merges any existing data across dev and release directories into one
+ * - Merges the legacy dev data directory into it (once)
  */
 export function ensureSingleDirectoryStructure(): void {
   const singleDir = getSingleDirectoryPath()

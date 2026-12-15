@@ -247,5 +247,30 @@ describe('git/remote', () => {
       assert.equal(originAfter.url, 'https://github.com/desktop/desktop.git')
       assert.equal(upstreamAfter.url, 'https://github.com/fork/desktop.git')
     })
+
+    it('repoints branches tracking the old primary to the new origin', async t => {
+      const repository = await setupEmptyRepository(t)
+      await addRemote(repository, 'origin', 'https://github.com/a/a.git')
+      await addRemote(repository, 'upstream', 'https://github.com/b/b.git')
+      const run = async (...args: string[]) => {
+        const r = await exec(args, repository.path)
+        return { stdout: r.stdout.toString() }
+      }
+      await run('commit', '--allow-empty', '-m', 'init')
+      const branch = (
+        await run('rev-parse', '--abbrev-ref', 'HEAD')
+      ).stdout.trim()
+      await run('update-ref', `refs/remotes/origin/${branch}`, 'HEAD')
+      await run('update-ref', `refs/remotes/upstream/${branch}`, 'HEAD')
+      await run('config', `branch.${branch}.remote`, 'origin')
+      await run('config', `branch.${branch}.merge`, `refs/heads/${branch}`)
+
+      await switchRemote(repository, 'origin', 'upstream')
+
+      const tracked = (
+        await run('config', `branch.${branch}.remote`)
+      ).stdout.trim()
+      assert.equal(tracked, 'origin')
+    })
   })
 })

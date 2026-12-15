@@ -516,6 +516,11 @@ export class Preferences extends React.Component<
     this.props.dispatcher.showGenericGitAccountSignInDialog()
   }
 
+  private onGenericGitUpdateToken = (account: IGenericGitAccountSummary) => {
+    this.props.onDismissed()
+    this.props.dispatcher.showGenericGitAccountSignInDialog(account.endpoint)
+  }
+
   private onGenericGitLogout = (account: IGenericGitAccountSummary) => {
     this.props.dispatcher.removeGenericGitAccount(
       account.endpoint,
@@ -592,6 +597,7 @@ export class Preferences extends React.Component<
             onLogout={this.onLogout}
             onGenericGitLogout={this.onGenericGitLogout}
             onManageRepositories={this.onManageRepositories}
+            onGenericGitUpdateToken={this.onGenericGitUpdateToken}
           />
         )
         break

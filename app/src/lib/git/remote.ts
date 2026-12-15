@@ -147,6 +147,49 @@ export async function renameRemote(
 }
 
 /**
+ * `git remote rename` rewrites `branch.<name>.remote`, so after swapping remote
+ * names branches that tracked the old primary follow it to its new name
+ * (`formerPrimaryName`) and the toolbar keeps showing the old remote.
+ *
+ * Point those branches at the new `origin` instead, but only when the branch
+ * exists there so no upstream is left dangling.
+ */
+async function retargetBranchesToOrigin(
+  repository: Repository,
+  formerPrimaryName: string
+): Promise<void> {
+  const result = await git(
+    ['config', '--local', '--get-regexp', '^branch\\..*\\.remote$'],
+    repository.path,
+    'listBranchRemotes',
+    { successExitCodes: new Set([0, 1]) }
+  )
+
+  for (const line of result.stdout.split('\n')) {
+    const match = /^branch\.(.+)\.remote (.*)$/.exec(line)
+    if (match === null || match[2] !== formerPrimaryName) {
+      continue
+    }
+
+    const branch = match[1]
+    const exists = await git(
+      ['show-ref', '--verify', '--quiet', `refs/remotes/origin/${branch}`],
+      repository.path,
+      'checkOriginBranch',
+      { successExitCodes: new Set([0, 1]) }
+    )
+
+    if (exists.exitCode === 0) {
+      await git(
+        ['config', '--local', `branch.${branch}.remote`, 'origin'],
+        repository.path,
+        'retargetBranchRemote'
+      )
+    }
+  }
+}
+
+/**
  * Switches the primary remote to the target remote.
  *
  * If the current primary remote is 'origin', it swaps 'origin' and the target remote
@@ -174,6 +217,7 @@ export async function switchRemote(
       } catch {}
       throw e
     }
+    await retargetBranchesToOrigin(repository, targetRemoteName)
   } else if (targetRemoteName === 'origin') {
     const tempName = `desktop-temp-${Date.now()}`
     await renameRemote(repository, 'origin', tempName)
@@ -186,6 +230,7 @@ export async function switchRemote(
       } catch {}
       throw e
     }
+    await retargetBranchesToOrigin(repository, currentPrimaryName)
   } else {
     await renameRemote(repository, targetRemoteName, 'origin')
   }

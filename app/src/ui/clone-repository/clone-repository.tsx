@@ -22,6 +22,7 @@ import { Dialog, DialogError, DialogFooter, DialogContent } from '../dialog'
 import { TabBar } from '../tab-bar'
 import { CloneRepositoryTab } from '../../models/clone-repository-tab'
 import { CloneGenericRepository } from './clone-generic-repository'
+import { CloneGitLabRepository } from './clone-gitlab-repository'
 import { CloneGithubRepository } from './clone-github-repository'
 import { assertNever } from '../../lib/fatal-error'
 import { CallToAction } from '../lib/call-to-action'
@@ -312,6 +313,7 @@ export class CloneRepository extends React.Component<
         >
           <span id="github-tab">GitHub</span>
           <span id="url-tab">URL</span>
+          <span id="gitlab-tab">GitLab</span>
         </TabBar>
 
         {error ? <DialogError>{error.message}</DialogError> : null}
@@ -326,9 +328,14 @@ export class CloneRepository extends React.Component<
   }
 
   private getSelectedTabId = () => {
-    return this.props.selectedTab === CloneRepositoryTab.GitHub
-      ? 'github-tab'
-      : 'url-tab'
+    switch (this.props.selectedTab) {
+      case CloneRepositoryTab.GitHub:
+        return 'github-tab'
+      case CloneRepositoryTab.GitLab:
+        return 'gitlab-tab'
+      default:
+        return 'url-tab'
+    }
   }
 
   private checkIfCloningDisabled = () => {
@@ -398,6 +405,20 @@ export class CloneRepository extends React.Component<
     const tab = this.props.selectedTab
 
     switch (tab) {
+      case CloneRepositoryTab.GitLab: {
+        const tabState = this.state.urlTabState
+        return (
+          <CloneGitLabRepository
+            path={tabState.path ?? ''}
+            url={tabState.url}
+            onPathChanged={this.onPathChanged}
+            onUrlChanged={this.updateUrl}
+            onChooseDirectory={this.onChooseDirectory}
+            onSignInToGitHost={this.signInToOtherGitHost}
+          />
+        )
+      }
+
       case CloneRepositoryTab.Generic:
         const tabState = this.state.urlTabState
         return (
@@ -513,7 +534,10 @@ export class CloneRepository extends React.Component<
   private getTabState(tab: CloneRepositoryTab): IBaseTabState {
     if (tab === CloneRepositoryTab.GitHub) {
       return this.state.gitHubTabState
-    } else if (tab === CloneRepositoryTab.Generic) {
+    } else if (
+      tab === CloneRepositoryTab.Generic ||
+      tab === CloneRepositoryTab.GitLab
+    ) {
       return this.state.urlTabState
     } else {
       return assertNever(tab, `Unknown tab: ${tab}`)
@@ -553,7 +577,10 @@ export class CloneRepository extends React.Component<
         }),
         callback
       )
-    } else if (tab === CloneRepositoryTab.Generic) {
+    } else if (
+      tab === CloneRepositoryTab.Generic ||
+      tab === CloneRepositoryTab.GitLab
+    ) {
       this.setState(
         prevState => ({
           urlTabState: { ...prevState.urlTabState, ...state },
@@ -833,7 +860,10 @@ export class CloneRepository extends React.Component<
       return { url }
     }
 
-    if (tab === CloneRepositoryTab.Generic) {
+    if (
+      tab === CloneRepositoryTab.Generic ||
+      tab === CloneRepositoryTab.GitLab
+    ) {
       return resolveURLCloneInfo(url, this.props.accounts)
     }
 
