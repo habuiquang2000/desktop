@@ -140,9 +140,11 @@ Shared `getAccountForCopilot` selection serves ordinary generation and conflict
 resolution, preferring the repository-assigned account, then the first
 Desktop-enabled account. `getAccountForCopilotAssistedCommits` uses that same
 selection policy among accounts whose assisted-commit rollout is enabled:
-development/preview features are enabled **or** that account's `features` contains
-`desktop_copilot_assisted_commits`. A different account's flag cannot authorize
-the selected account. The model picker uses its owning account's rollout.
+beta, development, or preview features are enabled **or** the account's
+`features` contains `desktop_copilot_assisted_commits`. A different account's
+flag cannot authorize the selected account. The model picker uses its owning
+account's rollout. Test release-channel builds require the account flag unless
+development or preview features are enabled.
 Desktop entitlement remains required; retired commit-message, SDK and conflict
 rollout flags are not eligibility gates. Ordinary generation always uses the SDK.
 The account-scoped `assisted-commit` model preference resolves to
@@ -153,7 +155,7 @@ the normal default model resolution, not the ordinary-generation preference.
 Built-in models retain the SDK's default reasoning effort; BYOK models retain
 their configured effort and provider timeout. Model changes apply to future
 first-click intents, never to an already prepared or active run. Assisted SDK
-sessions use the distinct `github/desktop:assisted-commit` client attribution;
+sessions use the distinct `github/desktop/assisted-commit` client attribution;
 ordinary generation and conflict resolution retain their own client identifiers.
 
 Unknown co-author and filtered-hidden-selection confirmations remain ahead of
@@ -200,7 +202,11 @@ settling; manual-commit pre-verification explicitly locks the repository while
 verifying retained restored selections before commit admission.
 
 After admission and consent, the transaction engine freezes and verifies exact
-selected bytes, identities, line selections, HEAD, and original index. Only
+selected bytes, identities, line selections, HEAD, and semantic original index
+state (ignoring stat-cache-only rewrites from external `git status` refreshes
+while still rejecting staged entry, flag, permission, resolve-undo, or corrupt
+index changes). Index lock acquisition retries transient `EEXIST` contention
+with bounded backoff and cancellation support. Only
 snapshots matching the original preflight versions and complete intended HEAD
 can proceed to planning; an internally consistent newer capture is not authorization.
 Only
@@ -249,6 +255,11 @@ Mutation admission resolves each caller's working, Git, common and object
 directories, including transitive native/environment-provided alternate object
 stores and peer linked worktrees outside the main checkout. Git resolves the
 alternate dependency graph; Desktop does not change its environment or config.
+When no assisted commit run or protection is active, ordinary mutations, status
+loads, and local clones skip this Git metadata discovery and only record their
+working path; if an assisted commit run starts while those operations are in
+flight, assisted admission lazily resolves their shared metadata before
+admitting the run or acquiring a lease.
 Cleanup
 snapshots become selection authority only after original first-click binding
 succeeds; rejected captures cannot authorize replacement-content selections.
@@ -443,7 +454,11 @@ selections into current rows/status rather than reinstalling a captured list.
 Interfered or failed recovery retains its real engine capability in the feature owner,
 the original cause and recovery metadata in state, and an explicit retry action.
 Retry performs recovery/reconciliation only: no new planner, commits, or push.
-External ref/index changes are never overwritten to manufacture ready state.
+External ref changes and meaningful external index changes (staged entries,
+semantic flags, permissions, resolve-undo records, or corrupt bytes) are never
+overwritten to manufacture ready state, while stat-cache-only index refreshes
+remain recoverable. Repeated failed retries preserve the original failure
+alongside the latest retry error instead of nesting recovery wrappers.
 If rollback succeeded but status/selection reconciliation failed, the error
 instead offers Retry refresh and retains the original cause; cancellation cannot
 suppress that independent failure.

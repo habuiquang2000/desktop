@@ -13,6 +13,7 @@ import type {
 } from './copilot-conflict-resolution'
 import { Account, IAccountIdentity } from '../models/account'
 import { IGenericGitAccountSummary } from './generic-git-auth'
+import { ICommitIdentitySettings } from './managed-commit-identity'
 import { CommitIdentity } from '../models/commit-identity'
 import { IDiff, ImageDiffType } from '../models/diff'
 import { Repository, ILocalRepositoryState } from '../models/repository'
@@ -97,6 +98,7 @@ export interface IAppState {
   readonly accounts: ReadonlyArray<Account>
   readonly genericGitAccounts: ReadonlyArray<IGenericGitAccountSummary>
   readonly activeAccount: Account | null
+  readonly commitIdentitySettings: ICommitIdentitySettings
   /**
    * The current list of repositories tracked in the application
    */

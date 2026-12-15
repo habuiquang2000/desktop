@@ -65,6 +65,7 @@ import { IAssistedCommitAnalysis } from '../../models/assisted-commit'
 import { getCopilotRuntimePath } from '../copilot-runtime'
 import { startTimer } from '../../ui/lib/timing'
 import { join } from 'path'
+import { getManagedCommitEnvironment } from '../managed-commit-identity'
 import { BaseStore } from './base-store'
 import { IRepoRulesMetadataRule } from '../../models/repo-rules'
 import { pathExists } from '../path-exists'
@@ -145,9 +146,9 @@ export type CopilotFeature =
  * overrides, or abandonment.
  */
 const CopilotClientNames: Readonly<Record<CopilotFeature, string>> = {
-  'commit-message-generation': 'github/desktop:commit-message-generation',
-  'conflict-resolution': 'github/desktop:conflict-resolution',
-  'assisted-commit': 'github/desktop:assisted-commit',
+  'commit-message-generation': 'github/desktop/commit-message-generation',
+  'conflict-resolution': 'github/desktop/conflict-resolution',
+  'assisted-commit': 'github/desktop/assisted-commit',
 }
 
 /** Concrete session config produced by resolving a {@link CopilotModelRequest}. */
@@ -829,9 +830,12 @@ export class CopilotStore extends BaseStore {
       }),
       env: {
         ...options.env,
+        ...(repositoryPath === undefined
+          ? {}
+          : getManagedCommitEnvironment(repositoryPath)),
         GH_HOST: getCopilotGHHost(account),
         GITHUB_COPILOT_INTEGRATION_ID: `copilot-desktop${
-          __DEV__ ? '-dev' : ''
+          __DEV_SECRETS__ ? '-dev' : ''
         }`,
       },
       workingDirectory: repositoryPath,
