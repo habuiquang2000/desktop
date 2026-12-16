@@ -89,17 +89,30 @@ jobs:
             test -f "$f" || { echo "::error::RELEASES references missing $f"; exit 1; }
           done
 
+      - name: Create portable zip
+        shell: bash
+        run: |
+          # Unpacked app; run the .exe directly, no installation. Portable
+          # copies do not self-update (there is no Squirrel Update.exe).
+          7z a -tzip -mx=5 "dist/GitHubDesktop-portable-x64.zip" "./dist/GitHubDesktop-win32-x64/*"
+
       - name: Publish GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=()
-          if [[ "${{ inputs.prerelease }}" == "true" ]]; then flags+=(--prerelease); fi
-          gh release create "${{ steps.version.outputs.tag }}" \
-            --repo "${{ github.repository }}" \
-            --target "${{ github.sha }}" \
-            --title "${{ steps.version.outputs.tag }}" \
-            --generate-notes \
-            "${flags[@]}" \
-            dist/RELEASES dist/*.nupkg dist/*Setup-*.exe dist/*Setup-*.msi
+          assets=(dist/RELEASES dist/*.nupkg dist/*Setup-*.exe dist/*Setup-*.msi dist/GitHubDesktop-portable-x64.zip)
+          tag="${{ steps.version.outputs.tag }}"
+          if gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$tag" --repo "${{ github.repository }}" --clobber "${assets[@]}"
+          else
+            flags=()
+            if [[ "${{ inputs.prerelease }}" == "true" ]]; then flags+=(--prerelease); fi
+            gh release create "$tag" \
+              --repo "${{ github.repository }}" \
+              --target "${{ github.sha }}" \
+              --title "$tag" \
+              --generate-notes \
+              "${flags[@]}" \
+              "${assets[@]}"
+          fi
