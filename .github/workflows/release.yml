@@ -63,12 +63,17 @@ jobs:
           p.version='${{ steps.version.outputs.version }}';
           require('fs').writeFileSync(f,JSON.stringify(p,null,2)+'\n')"
 
-      - name: Build and package
+      - name: Build app
         run: npm run build:prod
         env:
           TARGET_ARCH: x64
           DESKTOP_OAUTH_CLIENT_ID: ${{ secrets.DESKTOP_OAUTH_CLIENT_ID }}
           DESKTOP_OAUTH_CLIENT_SECRET: ${{ secrets.DESKTOP_OAUTH_CLIENT_SECRET }}
+
+      - name: Create installer and Squirrel packages
+        run: npm run package
+        env:
+          TARGET_ARCH: x64
 
       - name: Prepare update feed
         shell: bash
