@@ -1,0 +1,100 @@
+name: Release
+
+# Builds an unsigned Windows release and publishes it as a GitHub Release.
+# The app checks `releases/latest/download` for a Squirrel `RELEASES` file, so
+# every published release becomes an automatic update for installed clients.
+#
+# Usage: push a tag like `v3.5.9-fork1`, or run manually with a version.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version without the leading v (e.g. 3.5.9-fork1)'
+        required: true
+        type: string
+      prerelease:
+        description: Mark as pre-release (not offered as an automatic update)
+        type: boolean
+        default: false
+
+env:
+  NODE_VERSION: 24.22.2
+
+jobs:
+  release:
+    name: Windows x64 release
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    timeout-minutes: 60
+    env:
+      RELEASE_CHANNEL: production
+      DESKTOP_SKIP_SIGNING: '1'
+      DESKTOP_UPDATES_URL: https://github.com/${{ github.repository }}/releases/latest/download
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="${{ inputs.version }}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/setup-ci-environment
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          arch: x64
+
+      - name: Set app version
+        shell: bash
+        run: >
+          node -e "const f='app/package.json',p=require('./'+f);
+          p.version='${{ steps.version.outputs.version }}';
+          require('fs').writeFileSync(f,JSON.stringify(p,null,2)+'\n')"
+
+      - name: Build and package
+        run: npm run build:prod
+        env:
+          TARGET_ARCH: x64
+          DESKTOP_OAUTH_CLIENT_ID: ${{ secrets.DESKTOP_OAUTH_CLIENT_ID }}
+          DESKTOP_OAUTH_CLIENT_SECRET: ${{ secrets.DESKTOP_OAUTH_CLIENT_SECRET }}
+
+      - name: Prepare update feed
+        shell: bash
+        run: |
+          cd dist
+          ls -la
+          # package.ts renames the nupkg files to include the architecture
+          # after Squirrel has written RELEASES, so point RELEASES at the
+          # renamed files. The SHA1 and size stay valid.
+          sed -i -E 's/-(full|delta)\.nupkg/-x64-\1.nupkg/' RELEASES
+          cat RELEASES
+          for f in $(awk '{print $2}' RELEASES | tr -d '\r'); do
+            test -f "$f" || { echo "::error::RELEASES references missing $f"; exit 1; }
+          done
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ "${{ inputs.prerelease }}" == "true" ]]; then flags+=(--prerelease); fi
+          gh release create "${{ steps.version.outputs.tag }}" \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "${{ steps.version.outputs.tag }}" \
+            --generate-notes \
+            "${flags[@]}" \
+            dist/RELEASES dist/*.nupkg dist/*Setup.exe dist/*.msi

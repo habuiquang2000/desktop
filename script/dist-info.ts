@@ -136,6 +136,14 @@ export function getDistArchitecture(): 'arm64' | 'x64' {
 }
 
 export function getUpdatesURL() {
+  // Forks can point the app at their own Squirrel feed (for example the
+  // `releases/latest/download` URL of a GitHub repository, which serves the
+  // RELEASES file and nupkg packages as release assets).
+  const customUpdatesURL = process.env.DESKTOP_UPDATES_URL?.trim()
+  if (customUpdatesURL) {
+    return customUpdatesURL
+  }
+
   // It is also possible to use a `x64/` path, but for now we'll leave the
   // original URL without architecture in it (which will still work for
   // compatibility reasons) in case anything goes wrong until we have everything
@@ -145,6 +153,12 @@ export function getUpdatesURL() {
 }
 
 export function shouldMakeDelta() {
+  // A custom feed (e.g. GitHub Releases) can't serve the RELEASES file that
+  // deltas are computed against, so only ship full packages.
+  if (process.env.DESKTOP_UPDATES_URL?.trim()) {
+    return false
+  }
+
   // Only production and beta channels include deltas. Test releases aren't
   // necessarily sequential so deltas wouldn't make sense.
   return ['production', 'beta'].includes(getChannel())
