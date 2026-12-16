@@ -102,4 +102,4 @@ jobs:
             --title "${{ steps.version.outputs.tag }}" \
             --generate-notes \
             "${flags[@]}" \
-            dist/RELEASES dist/*.nupkg dist/*Setup.exe dist/*.msi
+            dist/RELEASES dist/*.nupkg dist/*Setup-*.exe dist/*Setup-*.msi
