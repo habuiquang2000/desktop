@@ -23,11 +23,24 @@ export async function getRemotes(
     ['rev-parse', '--git-dir'],
     repository.path,
     'getRemotes',
-    { ...options, expectedErrors: new Set([GitError.NotAGitRepository]) }
+    {
+      ...options,
+      expectedErrors: new Set([GitError.NotAGitRepository]),
+      // Git's "not a git repository" message can be followed by a filesystem
+      // boundary hint, which dugite doesn't map to NotAGitRepository.
+      successExitCodes: new Set([0, 128]),
+    }
   )
 
-  if (result.gitError === GitError.NotAGitRepository) {
+  if (
+    result.gitError === GitError.NotAGitRepository ||
+    (result.exitCode === 128 && /not a git repository/i.test(result.stderr))
+  ) {
     return []
+  }
+
+  if (result.exitCode !== 0) {
+    throw new Error(`Unable to list remotes: ${result.stderr}`)
   }
 
   // Unlike `remote -v`, this format keeps tabs and line separators in URLs
