@@ -139,3 +139,61 @@ export function parseRepositoryIdentifier(
 
   return null
 }
+
+/**
+ * Convert any git remote URL (https, http, ssh://, scp-like git@host:path) to
+ * the web URL of the repository, e.g. for GitHub, GitLab or self-hosted
+ * instances. Supports nested groups (GitLab subgroups) and ports in ssh URLs.
+ * Returns null when the URL can't be mapped to a web address.
+ */
+export function getRemoteWebUrl(remoteUrl: string): string | null {
+  const url = remoteUrl.trim()
+  let scheme = 'https'
+  let host: string
+  let path: string
+
+  const urlMatch =
+    /^(https?|ssh|git|git\+ssh|ssh\+git):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(
+      url
+    )
+  const scpMatch = /^(?:[^@/\s]+@)?([^/:\s]+):(?!\/\/)(.+)$/.exec(url)
+
+  if (urlMatch !== null) {
+    scheme = urlMatch[1].toLowerCase() === 'http' ? 'http' : 'https'
+    host = urlMatch[2]
+    path = urlMatch[3]
+  } else if (scpMatch !== null && !/^[a-z]:[\\/]/i.test(url)) {
+    host = scpMatch[1]
+    path = scpMatch[2]
+  } else {
+    return null
+  }
+
+  path = path
+    .replace(/[?#].*$/, '')
+    .replace(/\/+$/, '')
+    .replace(/\.git$/, '')
+  path = path.replace(/^\/+/, '')
+
+  if (host.length === 0 || !path.includes('/')) {
+    return null
+  }
+
+  return `${scheme}://${host}/${path}`
+}
+
+/** Human readable name of the hosting service for a web URL. */
+export function getRemoteHostLabel(webUrl: string | null): string {
+  if (webUrl !== null) {
+    try {
+      const hostname = new URL(webUrl).hostname.toLowerCase()
+      if (hostname.includes('gitlab')) {
+        return 'GitLab'
+      }
+      if (hostname.includes('bitbucket')) {
+        return 'Bitbucket'
+      }
+    } catch {}
+  }
+  return 'GitHub'
+}

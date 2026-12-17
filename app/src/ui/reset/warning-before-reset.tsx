@@ -5,11 +5,13 @@ import { Dispatcher } from '../dispatcher'
 import { Row } from '../lib/row'
 import { OkCancelButtonGroup } from '../dialog/ok-cancel-button-group'
 import { Commit } from '../../models/commit'
+import { GitResetMode } from '../../lib/git/reset'
 
 interface IWarningBeforeResetProps {
   readonly dispatcher: Dispatcher
   readonly repository: Repository
   readonly commit: Commit
+  readonly mode: GitResetMode
   readonly onDismissed: () => void
 }
 
@@ -31,7 +33,14 @@ export class WarningBeforeReset extends React.Component<
   }
 
   public render() {
-    const title = __DARWIN__ ? 'Reset to Commit' : 'Reset to commit'
+    const isHard = this.props.mode === GitResetMode.Hard
+    const title = isHard
+      ? __DARWIN__
+        ? 'Hard Reset to Commit'
+        : 'Hard reset to commit'
+      : __DARWIN__
+      ? 'Reset to Commit'
+      : 'Reset to commit'
 
     return (
       <Dialog
@@ -47,9 +56,9 @@ export class WarningBeforeReset extends React.Component<
       >
         <DialogContent>
           <Row id="reset-warning-message">
-            You have changes in progress. Resetting to a previous commit might
-            result in some of these changes being lost. Do you want to continue
-            anyway?
+            {isHard
+              ? 'A hard reset discards all uncommitted changes in your working directory and removes the commits after this one from the current branch. Do you want to continue anyway?'
+              : 'You have changes in progress. Resetting to a previous commit might result in some of these changes being lost. Do you want to continue anyway?'}
           </Row>
         </DialogContent>
         <DialogFooter>
@@ -60,11 +69,11 @@ export class WarningBeforeReset extends React.Component<
   }
 
   private onSubmit = async () => {
-    const { dispatcher, repository, commit, onDismissed } = this.props
+    const { dispatcher, repository, commit, mode, onDismissed } = this.props
     this.setState({ isLoading: true })
 
     try {
-      await dispatcher.resetToCommit(repository, commit, false)
+      await dispatcher.resetToCommit(repository, commit, false, mode)
     } finally {
       this.setState({ isLoading: false })
     }

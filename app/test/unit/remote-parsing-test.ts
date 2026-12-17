@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
-import { parseRemote } from '../../src/lib/remote-parsing'
+import { parseRemote, getRemoteWebUrl } from '../../src/lib/remote-parsing'
 
 describe('URL remote parsing', () => {
   it('parses HTTPS URLs with a trailing git suffix', () => {
@@ -168,4 +168,30 @@ describe('URL remote parsing', () => {
     const remote = parseRemote('git:github.com/hubot/')
     assert(remote === null)
   })
+})
+
+describe('getRemoteWebUrl', () => {
+  const cases: ReadonlyArray<[string, string | null]> = [
+    [
+      'git@github.com:octocat/Hello-World.git',
+      'https://github.com/octocat/Hello-World',
+    ],
+    [
+      'https://gitlab.com/group/sub/repo.git',
+      'https://gitlab.com/group/sub/repo',
+    ],
+    ['git@gitlab.com:group/sub/repo.git', 'https://gitlab.com/group/sub/repo'],
+    [
+      'ssh://git@gitlab.example.com:2222/team/repo.git',
+      'https://gitlab.example.com/team/repo',
+    ],
+    ['http://user:tok@git.local/a/b.git/', 'http://git.local/a/b'],
+    ['/home/me/repo', null],
+    ['C:\\repos\\x', null],
+  ]
+  for (const [input, expected] of cases) {
+    it(`maps ${input}`, () => {
+      assert.equal(getRemoteWebUrl(input), expected)
+    })
+  }
 })

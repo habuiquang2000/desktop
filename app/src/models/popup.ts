@@ -27,6 +27,7 @@ import { ISecretScanResult } from '../ui/secret-scanning/push-protection-error-d
 import { BypassReasonType } from '../ui/secret-scanning/bypass-push-protection-dialog'
 import { TerminalOutput, TerminalOutputListener } from '../lib/git'
 import type { IBYOKModel, IBYOKProvider } from '../lib/copilot/byok'
+import { GitResetMode } from '../lib/git/reset'
 import { IDeleteWorktreeOptions, WorktreeEntry } from './worktree'
 import { ICustomProjectScript } from '../lib/custom-scripts'
 import { IGenericGitAccountSummary } from '../lib/generic-git-auth'
@@ -409,6 +410,7 @@ export type PopupDetail =
       type: PopupType.WarningBeforeReset
       repository: Repository
       commit: Commit
+      mode: GitResetMode
     }
   | {
       type: PopupType.InvalidatedToken

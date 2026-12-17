@@ -31,6 +31,7 @@ import { PopupType } from '../../models/popup'
 import { getUniqueCoauthorsAsAuthors } from '../../lib/unique-coauthors-as-authors'
 import { getSquashedCommitDescription } from '../../lib/squash/squashed-commit-description'
 import { doMergeCommitsExistAfterCommit } from '../../lib/git'
+import { GitResetMode } from '../../lib/git/reset'
 import { KeyboardInsertionData } from '../lib/list'
 import { Account } from '../../models/account'
 import { Emoji } from '../../lib/emoji'
@@ -991,8 +992,13 @@ export class CompareSidebar extends React.Component<
     this.props.dispatcher.undoCommit(this.props.repository, commit)
   }
 
-  private onResetToCommit = (commit: Commit) => {
-    this.props.dispatcher.resetToCommit(this.props.repository, commit)
+  private onResetToCommit = (commit: Commit, mode: GitResetMode) => {
+    this.props.dispatcher.resetToCommit(
+      this.props.repository,
+      commit,
+      true,
+      mode
+    )
   }
 
   private onCreateBranch = (commit: CommitOneLine) => {

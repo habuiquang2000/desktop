@@ -7,7 +7,7 @@ import {
 } from '../models/repository'
 import { CloningRepository } from '../models/cloning-repository'
 import { IRemote } from '../models/remote'
-import { parseRemote } from './remote-parsing'
+import { parseRemote, getRemoteWebUrl } from './remote-parsing'
 import { TipState } from '../models/tip'
 import { updateMenuState as ipcUpdateMenuState } from '../ui/main-process-proxy'
 import { AppMenu, MenuItem } from '../models/app-menu'
@@ -318,7 +318,11 @@ function getRepositoryMenuBuilder(state: IAppState): MenuStateBuilder {
       isHostedOnGitHub && hasPublishedBranch
     )
 
-    menuStateBuilder.setEnabled('view-repository-on-github', isHostedOnGitHub)
+    menuStateBuilder.setEnabled(
+      'view-repository-on-github',
+      isHostedOnGitHub ||
+        (remote !== null && getRemoteWebUrl(remote.url) !== null)
+    )
     menuStateBuilder.setEnabled(
       'create-issue-in-repository-on-github',
       repoIssuesEnabled

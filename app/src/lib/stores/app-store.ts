@@ -7408,12 +7408,13 @@ export class AppStore extends TypedBaseStore<IAppState> {
   public async _resetToCommit(
     repository: Repository,
     commit: Commit,
-    showConfirmationDialog: boolean
+    showConfirmationDialog: boolean,
+    mode: GitResetMode = GitResetMode.Mixed
   ): Promise<void> {
     return this.withAssistedCommitMutationResources(repository, async () => {
       this.assistedCommits.state.assertAvailable(repository)
       return withRepositoryGitOperation(repository.path, 'mutation', () =>
-        this.resetToCommitCore(repository, commit, showConfirmationDialog)
+        this.resetToCommitCore(repository, commit, showConfirmationDialog, mode)
       )
     })
   }
@@ -7421,7 +7422,8 @@ export class AppStore extends TypedBaseStore<IAppState> {
   private async resetToCommitCore(
     repository: Repository,
     commit: Commit,
-    showConfirmationDialog: boolean
+    showConfirmationDialog: boolean,
+    mode: GitResetMode
   ): Promise<void> {
     const gitStore = this.gitStoreCache.get(repository)
     const repositoryState = this.repositoryStateCache.get(repository)
@@ -7429,12 +7431,19 @@ export class AppStore extends TypedBaseStore<IAppState> {
     const isWorkingDirectoryClean =
       changesState.workingDirectory.files.length === 0
 
-    // Warn the user if there are changes in the working directory
-    if (showConfirmationDialog && !isWorkingDirectoryClean) {
+    // Warn the user if a hard reset would discard commits or local changes,
+    // or if a mixed reset happens with changes in the working directory.
+    // Soft resets never touch the working tree or index, so they're safe.
+    const needsConfirmation =
+      mode === GitResetMode.Hard ||
+      (mode === GitResetMode.Mixed && !isWorkingDirectoryClean)
+
+    if (showConfirmationDialog && needsConfirmation) {
       return this._showPopup({
         type: PopupType.WarningBeforeReset,
         repository,
         commit,
+        mode,
       })
     }
 
@@ -7445,7 +7454,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
     )
 
     await gitStore.performFailableOperation(() =>
-      reset(repository, GitResetMode.Mixed, commit.sha)
+      reset(repository, mode, commit.sha)
     )
 
     // this.statsStore.recordCommitUndone(isWorkingDirectoryClean)

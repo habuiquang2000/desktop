@@ -10,17 +10,17 @@ import { PopupType } from '../../models/popup'
 import { RepositorySettingsTab } from '../repository-settings/repository-settings'
 import { showContextualMenu, IMenuItem, getMenuIcon } from '../../lib/menu-item'
 import { clipboard, shell } from 'electron'
-import { parseRemote } from '../../lib/remote-parsing'
+import {
+  getRemoteWebUrl as getWebUrlFromRemote,
+  getRemoteHostLabel,
+} from '../../lib/remote-parsing'
 
 function getRemoteWebUrl(
   remote: IRemote | null,
   repository: Repository
 ): string | null {
   if (remote !== null) {
-    const parsedRemote = parseRemote(remote.url)
-    return parsedRemote !== null
-      ? `https://${parsedRemote.hostname}/${parsedRemote.owner}/${parsedRemote.name}`
-      : null
+    return getWebUrlFromRemote(remote.url)
   }
 
   return repository.gitHubRepository?.htmlURL ?? null
@@ -66,7 +66,7 @@ class RemoteDropdownItem extends React.PureComponent<IRemoteDropdownItemProps> {
     event.preventDefault()
     event.stopPropagation()
     const { remote, isActive } = this.props
-    const parsed = parseRemote(remote.url)
+    const webUrl = getWebUrlFromRemote(remote.url)
     const items: IMenuItem[] = [
       {
         label: `Fetch ${remote.name}`,
@@ -96,10 +96,9 @@ class RemoteDropdownItem extends React.PureComponent<IRemoteDropdownItemProps> {
       },
     })
 
-    if (parsed !== null) {
-      const webUrl = `https://${parsed.hostname}/${parsed.owner}/${parsed.name}`
+    if (webUrl !== null) {
       items.push({
-        label: __DARWIN__ ? 'View on GitHub' : 'View on GitHub',
+        label: `View on ${getRemoteHostLabel(webUrl)}`,
         icon: getMenuIcon('markGithub'),
         action: () => {
           shell.openExternal(webUrl)
@@ -439,7 +438,7 @@ export class RemoteDropdown extends React.Component<
 
       if (gitHubUrl !== null) {
         items.push({
-          label: __DARWIN__ ? 'View on GitHub' : 'View on GitHub',
+          label: `View on ${getRemoteHostLabel(gitHubUrl)}`,
           icon: getMenuIcon('markGithub'),
           action: () => {
             this.props.dispatcher.openInBrowser(gitHubUrl)
@@ -527,7 +526,7 @@ export class RemoteDropdown extends React.Component<
               type="button"
             >
               <Octicon symbol={octicons.markGithub} />
-              <span>{__DARWIN__ ? 'View on GitHub' : 'View on GitHub'}</span>
+              <span>{`View on ${getRemoteHostLabel(gitHubUrl)}`}</span>
             </button>
           )}
           {hasUpstream && (

@@ -33,7 +33,7 @@ import {
   getNonForkGitHubRepository,
   isRepositoryWithGitHubRepository,
 } from '../models/repository'
-import { parseRemote } from '../lib/remote-parsing'
+import { getRemoteWebUrl } from '../lib/remote-parsing'
 import { Branch } from '../models/branch'
 import { PreferencesTab } from '../models/preferences'
 import { findItemByAccessKey, itemIsSelectable } from '../models/app-menu'
@@ -1438,9 +1438,9 @@ export class App extends React.Component<IAppProps, IAppState> {
       selectedState.repository.id === repository.id
     ) {
       const remote = selectedState.state.remote
-      const parsed = remote ? parseRemote(remote.url) : null
-      if (parsed) {
-        return `https://${parsed.hostname}/${parsed.owner}/${parsed.name}`
+      const webUrl = remote ? getRemoteWebUrl(remote.url) : null
+      if (webUrl) {
+        return webUrl
       }
     }
 
@@ -2789,13 +2789,14 @@ export class App extends React.Component<IAppProps, IAppState> {
         )
       }
       case PopupType.WarningBeforeReset: {
-        const { repository, commit } = popup
+        const { repository, commit, mode } = popup
         return (
           <WarningBeforeReset
             key="warning-before-reset"
             dispatcher={this.props.dispatcher}
             repository={repository}
             commit={commit}
+            mode={mode}
             onDismissed={onPopupDismissedFn}
           />
         )
@@ -3857,10 +3858,7 @@ export class App extends React.Component<IAppProps, IAppState> {
         selectedState.repository.id === repository.id
       ) {
         const remote = selectedState.state.remote
-        const parsed = remote ? parseRemote(remote.url) : null
-        if (parsed) {
-          url = `https://${parsed.hostname}/${parsed.owner}/${parsed.name}`
-        }
+        url = remote ? getRemoteWebUrl(remote.url) : null
       }
     }
 

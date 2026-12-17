@@ -9,6 +9,7 @@ import { DragData, DragType } from '../../models/drag-drop'
 import classNames from 'classnames'
 import memoizeOne from 'memoize-one'
 import { IMenuItem, showContextualMenu, getMenuIcon } from '../../lib/menu-item'
+import { GitResetMode } from '../../lib/git/reset'
 import { getDotComAPIEndpoint } from '../../lib/api'
 import { writeClipboardText } from '../main-process-proxy'
 import * as octicons from '../octicons/octicons.generated'
@@ -84,7 +85,7 @@ interface ICommitListProps {
   readonly onUndoCommit?: (commit: Commit) => void
 
   /** Callback to fire to reset to a given commit in the current repository */
-  readonly onResetToCommit?: (commit: Commit) => void
+  readonly onResetToCommit?: (commit: Commit, mode: GitResetMode) => void
 
   /** Callback to fire to revert a given commit in the current repository */
   readonly onRevertCommit?: (commit: Commit) => void
@@ -801,11 +802,30 @@ export class CommitList extends React.Component<
       icon: getMenuIcon('history'),
       action: () => {
         if (this.props.onResetToCommit) {
-          this.props.onResetToCommit(commit)
+          this.props.onResetToCommit(commit, GitResetMode.Mixed)
         }
       },
       enabled: canBeResetTo && this.props.onResetToCommit !== undefined,
     })
+
+    items.push(
+      {
+        label: __DARWIN__
+          ? 'Reset to Commit (Soft)…'
+          : 'Reset to commit (soft)…',
+        icon: getMenuIcon('history'),
+        action: () => this.props.onResetToCommit?.(commit, GitResetMode.Soft),
+        enabled: canBeResetTo && this.props.onResetToCommit !== undefined,
+      },
+      {
+        label: __DARWIN__
+          ? 'Reset to Commit (Hard)…'
+          : 'Reset to commit (hard)…',
+        icon: getMenuIcon('history'),
+        action: () => this.props.onResetToCommit?.(commit, GitResetMode.Hard),
+        enabled: canBeResetTo && this.props.onResetToCommit !== undefined,
+      }
+    )
 
     items.push({
       label: __DARWIN__ ? 'Checkout Commit' : 'Checkout commit',
