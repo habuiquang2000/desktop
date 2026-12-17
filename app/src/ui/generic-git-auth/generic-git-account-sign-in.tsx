@@ -5,7 +5,9 @@ import {
   findGitHostPreset,
   GitHostPresets,
   normalizeGenericGitEndpoint,
+  verifyGenericGitCredentials,
 } from '../../lib/generic-git-auth'
+import { Checkbox, CheckboxValue } from '../lib/checkbox'
 import { Dialog, DialogContent, DialogError, DialogFooter } from '../dialog'
 import { OkCancelButtonGroup } from '../dialog/ok-cancel-button-group'
 import { LinkButton } from '../lib/link-button'
@@ -31,6 +33,7 @@ interface IGenericGitAccountSignInState {
   readonly password: string
   readonly error: Error | null
   readonly loading: boolean
+  readonly verifySignIn: boolean
 }
 
 const DefaultIntegrationDocsUrl =
@@ -60,6 +63,7 @@ export class GenericGitAccountSignIn extends React.Component<
       password: '',
       error: null,
       loading: false,
+      verifySignIn: true,
     }
   }
 
@@ -155,6 +159,17 @@ export class GenericGitAccountSignIn extends React.Component<
               .
             </div>
           </Row>
+
+          <Row>
+            <Checkbox
+              label="Verify credentials before signing in"
+              value={
+                this.state.verifySignIn ? CheckboxValue.On : CheckboxValue.Off
+              }
+              onChange={this.onVerifySignInChange}
+              disabled={this.state.loading}
+            />
+          </Row>
         </DialogContent>
 
         <DialogFooter>
@@ -198,6 +213,10 @@ export class GenericGitAccountSignIn extends React.Component<
     this.setState({ password, error: null })
   }
 
+  private onVerifySignInChange = (event: React.FormEvent<HTMLInputElement>) => {
+    this.setState({ verifySignIn: event.currentTarget.checked, error: null })
+  }
+
   private onSubmit = async () => {
     let endpoint: string
     try {
@@ -211,6 +230,13 @@ export class GenericGitAccountSignIn extends React.Component<
 
     this.setState({ loading: true, error: null })
     try {
+      if (this.state.verifySignIn) {
+        await verifyGenericGitCredentials(
+          endpoint,
+          this.state.username,
+          this.state.password
+        )
+      }
       await this.props.onSave(
         endpoint,
         this.state.username,

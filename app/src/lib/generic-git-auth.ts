@@ -268,3 +268,61 @@ export function deleteGenericCredential(endpoint: string, username: string) {
   localStorage.removeItem(getKeyForUsername(endpoint))
   return TokenStore.deleteItem(getKeyForEndpoint(endpoint), username)
 }
+
+function basicAuthHeader(username: string, password: string) {
+  return `Basic ${btoa(
+    unescape(encodeURIComponent(`${username}:${password}`))
+  )}`
+}
+
+/**
+ * Check that the given credentials are accepted by the Git host before they
+ * are saved. Uses the host's REST API where one is known (GitLab, Gitea /
+ * Forgejo, Bitbucket) and otherwise probes the server address with HTTP Basic
+ * auth. Throws a descriptive error when the credentials are rejected or the
+ * server cannot be reached.
+ */
+export async function verifyGenericGitCredentials(
+  endpoint: string,
+  username: string,
+  password: string
+): Promise<void> {
+  const hostname = new URL(endpoint).hostname.toLowerCase()
+  let url = endpoint
+  let headers: Record<string, string> = {
+    Authorization: basicAuthHeader(username, password),
+  }
+
+  if (hostname.includes('gitlab')) {
+    url = `${endpoint}/api/v4/user`
+    headers = { Authorization: `Bearer ${password}` }
+  } else if (
+    hostname === 'codeberg.org' ||
+    hostname.includes('gitea') ||
+    hostname.includes('forgejo')
+  ) {
+    url = `${endpoint}/api/v1/user`
+  } else if (hostname === 'bitbucket.org') {
+    url = 'https://api.bitbucket.org/2.0/user'
+  }
+
+  let response: Response
+  try {
+    response = await fetch(url, { headers })
+  } catch {
+    throw new Error(
+      `Could not reach ${endpoint}. Check the server address and your connection.`
+    )
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(
+      'The Git host rejected these credentials. Check the username and token.'
+    )
+  }
+  if (response.status >= 500) {
+    throw new Error(
+      `The Git host returned ${response.status} ${response.statusText}`
+    )
+  }
+}

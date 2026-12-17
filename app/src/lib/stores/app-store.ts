@@ -241,6 +241,7 @@ import {
   getCommitDiff,
   getMergeBase,
   getRemotes,
+  setRemoteURL,
   isCoAuthoredByTrailer,
   pull as pullRepo,
   push as pushRepo,
@@ -7009,9 +7010,19 @@ export class AppStore extends TypedBaseStore<IAppState> {
     )
 
     const gitStore = this.gitStoreCache.get(repository)
-    await gitStore.performFailableOperation(() =>
-      addRemote(repository, 'origin', apiRepository.clone_url)
-    )
+    // The repository may already have an `origin` (e.g. one that is stale or
+    // not recognized as the default remote), in which case `git remote add`
+    // fails with "remote origin already exists". Point it at the new
+    // repository instead.
+    const existingRemotes = await getRemotes(repository)
+    const hasOrigin = existingRemotes.some(r => r.name === 'origin')
+    await gitStore.performFailableOperation(async () => {
+      if (hasOrigin) {
+        await setRemoteURL(repository, 'origin', apiRepository.clone_url)
+        return true as const
+      }
+      return addRemote(repository, 'origin', apiRepository.clone_url)
+    })
     await gitStore.loadRemotes()
 
     const gitHubRepository =

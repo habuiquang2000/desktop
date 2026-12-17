@@ -74,6 +74,18 @@
     white-space: nowrap;
   }
 
+  // Keep the search box usable: it keeps a minimum width and the action
+  // buttons wrap onto their own line instead of squeezing it to nothing.
+  .filter-field-row {
+    flex-wrap: wrap;
+    row-gap: var(--spacing-half);
+
+    .filter-list-filter-field {
+      flex: 1 1 100px;
+      min-width: 100px;
+    }
+  }
+
   .repository-list-post-filter-actions {
     display: flex;
     flex-direction: row;
@@ -82,7 +94,35 @@
     margin-left: var(--spacing-half);
     flex-shrink: 0;
 
-    .repository-search-history-dropdown {
+    .search-history-toggle-button,
+    .new-repository-button,
+    .dock-toggle-button {
+      height: var(--text-field-height);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .new-repository-button {
+      margin-left: 0;
+    }
+
+    .search-history-toggle-button,
+    .dock-toggle-button {
+      padding: 0 var(--spacing-half);
+      min-width: var(--text-field-height);
+    }
+
+    .dock-toggle-button {
+      &.docked {
+        color: var(--box-selected-active-text-color, #fff);
+        background-color: var(--button-focus-color, #0969da);
+      }
+    }
+  }
+
+  .repository-search-history-dropdown {
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -196,25 +236,6 @@
 
   .search-history-toggle-button.active {
     background-color: var(--box-selected-background-color);
-  }
-
-  .new-repository-button {
-      margin-left: 0;
-    }
-
-    .dock-toggle-button {
-      padding: 0 var(--spacing-half);
-      min-width: 28px;
-      height: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-
-      &.docked {
-        color: var(--box-selected-active-text-color, #fff);
-        background-color: var(--button-focus-color, #0969da);
-      }
-    }
   }
 
   .repository-search-history {
