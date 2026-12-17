@@ -7453,9 +7453,24 @@ export class AppStore extends TypedBaseStore<IAppState> {
       RepositorySectionTab.Changes
     )
 
+    const tipBefore = repositoryState.branchesState.tip
     await gitStore.performFailableOperation(() =>
       reset(repository, mode, commit.sha)
     )
+
+    // Resetting rewrites history, so offer a force push afterwards.
+    if (tipBefore.kind === TipState.Valid) {
+      await this._refreshRepository(repository)
+      const tipAfter =
+        this.repositoryStateCache.get(repository).branchesState.tip
+      if (tipAfter.kind === TipState.Valid) {
+        this._addBranchToForcePushList(
+          repository,
+          tipAfter,
+          tipBefore.branch.tip.sha
+        )
+      }
+    }
 
     // this.statsStore.recordCommitUndone(isWorkingDirectoryClean)
 

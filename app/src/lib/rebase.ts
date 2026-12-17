@@ -47,8 +47,8 @@ export function getCurrentBranchForcePushState(
 
   const { ahead, behind } = aheadBehind
 
-  if (behind === 0 || ahead === 0) {
-    // no a diverged branch to force push
+  if (behind === 0) {
+    // not a diverged branch to force push
     return ForcePushBranchState.NotAvailable
   }
 
@@ -60,6 +60,11 @@ export function getCurrentBranchForcePushState(
     const { sha } = tip.branch.tip
     const foundEntry = forcePushBranches.get(localBranchName)
     canForcePushBranch = foundEntry === sha
+  }
+
+  if (ahead === 0 && !canForcePushBranch) {
+    // Behind only: a plain pull, unless the user rewound the branch (reset)
+    return ForcePushBranchState.NotAvailable
   }
 
   return canForcePushBranch
